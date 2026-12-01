@@ -43,7 +43,7 @@ jobs:
       - run: npm ci
       - run: node tools/build.mjs --no-diagrams
       - name: Smoke test with real data (log only)
-        run: node tools/smoke_test.mjs data-cache 701 || true
+        run: node tools/smoke_test.mjs data-cache 701 2026-10-01 || true
       - name: Add day files to the site
         run: |
           cp -r data-cache dist/data

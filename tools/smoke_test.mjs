@@ -10,6 +10,7 @@ import { findTrainRuns, readColumns } from '../src/trainRunQuery.js';
 
 const DATA_DIR = process.argv[2] ?? 'dist/data';
 const EXAMPLE_TRAIN = process.argv[3] ?? '701';
+const EXAMPLE_DATE = process.argv[4]; // optional YYYY-MM-DD, default: middle of the data range
 
 const index = JSON.parse(await readFile(join(DATA_DIR, 'index.json'), 'utf8'));
 const loader = {
@@ -37,8 +38,9 @@ console.log(`[smoke] ${sampleDate}: ${columns[DAY_COLUMN.runId].length} stops, `
   + `read in ${(performance.now() - started).toFixed(0)} ms`);
 
 const queryStart = performance.now();
-const { runs } = await findTrainRuns(loader, { trainNumber: EXAMPLE_TRAIN, isoDate: sampleDate });
-console.log(`[smoke] train ${EXAMPLE_TRAIN} on ${sampleDate}: ${runs.length} run(s) in ${(performance.now() - queryStart).toFixed(0)} ms`);
+const exampleDate = EXAMPLE_DATE ?? sampleDate;
+const { runs } = await findTrainRuns(loader, { trainNumber: EXAMPLE_TRAIN, isoDate: exampleDate });
+console.log(`[smoke] train ${EXAMPLE_TRAIN} on ${exampleDate}: ${runs.length} run(s) in ${(performance.now() - queryStart).toFixed(0)} ms`);
 for (const run of runs) {
   console.log(`[smoke]  ${run.trainType} ${run.trainNumber} start ${run.startDate}, ${run.stops.length} stops, `
     + `stations unique: ${new Set(run.stops.map((s) => s.station)).size === run.stops.length}`);
