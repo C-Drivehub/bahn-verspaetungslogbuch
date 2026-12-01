@@ -10,9 +10,9 @@ export const STATIONS_FILE = 'stations.json';
 export const trainShardPath = (isoDate, bucket) => `trains/${isoDate}/${bucket}.parquet`;
 export const longDistancePath = (isoDate) => `net/${isoDate}/fv.parquet`;
 export const tilePath = (isoDate, tile) => `net/${isoDate}/t_${tile}.parquet`;
-export const SUPPORTED_FORMAT_VERSION = 2;
+export const SUPPORTED_FORMAT_VERSION = 3;
 
-/** Columns of the train shard files. Times are minutes after midnight of the run's start day. */
+/** Columns of the train shard files. Planned times: minutes after midnight of the run's start day; delays: actual − planned. */
 export const TRAIN_COLUMN = Object.freeze({
   runId: 'run_id',
   trainType: 'train_type',
@@ -21,9 +21,9 @@ export const TRAIN_COLUMN = Object.freeze({
   stopIndex: 'stop_index',
   station: 'station',
   arrivalPlanned: 'arr_plan',
-  arrivalActual: 'arr_actual',
+  arrivalDelay: 'arr_delay',
   departurePlanned: 'dep_plan',
-  departureActual: 'dep_actual',
+  departureDelay: 'dep_delay',
   arrivalCanceled: 'arr_canceled',
   departureCanceled: 'dep_canceled',
 });
@@ -38,9 +38,9 @@ export const CONNECTION_COLUMN = Object.freeze({
   departureStation: 'dep_station',
   arrivalStation: 'arr_station',
   departurePlanned: 'dep_plan',
-  departureActual: 'dep_actual',
+  departureDelay: 'dep_delay',
   arrivalPlanned: 'arr_plan',
-  arrivalActual: 'arr_actual',
+  arrivalDelay: 'arr_delay',
   departureCanceled: 'dep_canceled',
   arrivalCanceled: 'arr_canceled',
 });

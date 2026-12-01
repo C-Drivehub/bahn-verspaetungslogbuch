@@ -48,7 +48,7 @@ test('index covers monthly and raw days', async () => {
   const index = await store.loadIndex();
   assert.ok(index.days.includes('2026-10-14'));
   assert.ok(index.days.includes('2026-11-03'));
-  assert.equal(index.formatVersion, 2);
+  assert.equal(index.formatVersion, 3);
 });
 
 test('train run from monthly data (14.10., +70 min)', async () => {

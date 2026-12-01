@@ -40,6 +40,11 @@ def minutes(column: str) -> str:
     return f"CAST(date_diff('minute', CAST(start_date AS TIMESTAMP), {column}) AS SMALLINT)"
 
 
+def delay(planned: str, actual: str) -> str:
+    """Actual minus planned minutes (small numbers, mostly 0: compresses far better than absolute times)."""
+    return f"CAST(date_diff('minute', {planned}, {actual}) AS SMALLINT)"
+
+
 def connect(work_dir: Path):
     con = duckdb.connect()
     con.execute("SET preserve_insertion_order = false")
@@ -155,8 +160,10 @@ def write_outputs(con, out_dir: Path, work_dir: Path):
         SELECT day, CAST(coalesce(TRY_CAST(train_number AS BIGINT), 0) % {config.TRAIN_BUCKETS} AS INTEGER) AS bucket,
           run_id, CAST(train_type AS VARCHAR) AS train_type, CAST(train_number AS VARCHAR) AS train_number,
           CAST(line_number AS VARCHAR) AS line_number, stop_index, CAST(station_idx AS INTEGER) AS station,
-          {minutes('arrival_planned_time')} AS arr_plan, {minutes('arrival_change_time')} AS arr_actual,
-          {minutes('departure_planned_time')} AS dep_plan, {minutes('departure_change_time')} AS dep_actual,
+          {minutes('arrival_planned_time')} AS arr_plan,
+          {delay('arrival_planned_time', 'arrival_change_time')} AS arr_delay,
+          {minutes('departure_planned_time')} AS dep_plan,
+          {delay('departure_planned_time', 'departure_change_time')} AS dep_delay,
           coalesce(arrival_is_canceled, false) AS arr_canceled, coalesce(departure_is_canceled, false) AS dep_canceled
         FROM runs ORDER BY day, bucket, run_id, stop_index""", work_dir / "trains_staging", ["day", "bucket"])
     train_files = collect(work_dir / "trains_staging", out_dir / "trains", lambda bucket: bucket)
@@ -165,20 +172,21 @@ def write_outputs(con, out_dir: Path, work_dir: Path):
     copy_partitioned(con, f"""
         WITH ordered AS (
           SELECT day, run_id, train_type, train_number, station_idx, tile, stop_index,
-            {minutes('departure_planned_time')} AS dep_plan, {minutes('departure_change_time')} AS dep_actual,
+            {minutes('departure_planned_time')} AS dep_plan,
+            {delay('departure_planned_time', 'departure_change_time')} AS dep_delay,
             coalesce(departure_is_canceled, false) AS dep_canceled,
             lead(station_idx) OVER w AS next_station,
             lead({minutes('arrival_planned_time')}) OVER w AS arr_plan,
-            lead({minutes('arrival_change_time')}) OVER w AS arr_actual,
+            lead({delay('arrival_planned_time', 'arrival_change_time')}) OVER w AS arr_delay,
             lead(coalesce(arrival_is_canceled, false)) OVER w AS arr_canceled
           FROM runs WINDOW w AS (PARTITION BY day, run_id ORDER BY stop_index))
         SELECT day,
           CASE WHEN train_type IN ({long_distance}) THEN 'fv' ELSE 't_' || tile END AS part,
           run_id, CAST(train_type AS VARCHAR) AS train_type, CAST(train_number AS VARCHAR) AS train_number,
           CAST(station_idx AS INTEGER) AS dep_station, CAST(next_station AS INTEGER) AS arr_station,
-          dep_plan, dep_actual, arr_plan, arr_actual, dep_canceled, arr_canceled
+          dep_plan, dep_delay, arr_plan, arr_delay, dep_canceled, arr_canceled
         FROM ordered WHERE dep_plan IS NOT NULL AND arr_plan IS NOT NULL AND next_station IS NOT NULL
-        ORDER BY day, part, dep_plan""", work_dir / "net_staging", ["day", "part"])
+        ORDER BY day, part, run_id, dep_plan""", work_dir / "net_staging", ["day", "part"])
     net_files = collect(work_dir / "net_staging", out_dir / "net", lambda part: part)
     print(f"files: {train_files} train shards, {net_files} network files")
 

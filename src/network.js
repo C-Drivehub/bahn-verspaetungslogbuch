@@ -110,11 +110,11 @@ export function buildNetwork(parts, stations, groups, tiles = []) {
       net.arrGroup[i] = stations[arrStation]?.group ?? -1;
       net.depPlan[i] = Number(columns[C.departurePlanned][row]) + shift;
       net.arrPlan[i] = Number(columns[C.arrivalPlanned][row]) + shift;
-      // missing actual time = no change reported → planned time
-      const depActual = valueOrNaN(columns[C.departureActual][row]);
-      const arrActual = valueOrNaN(columns[C.arrivalActual][row]);
-      net.depActual[i] = (Number.isNaN(depActual) ? net.depPlan[i] - shift : depActual) + shift;
-      net.arrActual[i] = (Number.isNaN(arrActual) ? net.arrPlan[i] - shift : arrActual) + shift;
+      // missing delay = no change reported → planned time
+      const depDelay = valueOrNaN(columns[C.departureDelay][row]);
+      const arrDelay = valueOrNaN(columns[C.arrivalDelay][row]);
+      net.depActual[i] = net.depPlan[i] + (Number.isNaN(depDelay) ? 0 : depDelay);
+      net.arrActual[i] = net.arrPlan[i] + (Number.isNaN(arrDelay) ? 0 : arrDelay);
       net.depCanceled[i] = columns[C.departureCanceled][row] ? 1 : 0;
       net.arrCanceled[i] = columns[C.arrivalCanceled][row] ? 1 : 0;
     }

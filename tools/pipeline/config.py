@@ -1,7 +1,7 @@
 """Fixed values of the data pipeline (shared with the app via data/index.json where needed)."""
 from pathlib import Path
 
-FORMAT_VERSION = 2                    # bump when the published file layout changes
+FORMAT_VERSION = 3                    # bump when the published file layout changes
 WINDOW_DAYS = 92                      # rolling window: the last ~3 months up to yesterday
 TIME_ZONE = "Europe/Berlin"
 

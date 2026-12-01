@@ -34,6 +34,10 @@ export function earliestArrival(net, mode, origins, destinations, excludeRuns = 
   const parentEnter = new Int32Array(groupCount).fill(-1);
   const parentExit = new Int32Array(groupCount).fill(-1);
   const boarded = new Int32Array(net.runs.length).fill(-1);
+  // tie-breaker: among equal arrival times prefer fewer trains (legs)
+  const legsAt = new Int32Array(groupCount).fill(0);
+  const legsOnRun = new Int32Array(net.runs.length).fill(0);
+  let bestLegs = Infinity;
   let earliestStart = Infinity;
   for (const [group, minute] of origins) {
     ready[group] = Math.min(ready[group], minute);
@@ -46,25 +50,29 @@ export function earliestArrival(net, mode, origins, destinations, excludeRuns = 
 
   for (let k = firstIndexAtOrAfter(order, dep, earliestStart); k < order.length; k++) {
     const c = order[k];
-    if (dep[c] >= bestArrival) break;
+    if (dep[c] > bestArrival) break;
     const run = net.run[c];
     if (excludeRuns?.has(run)) continue;
     if (boarded[run] === -1) {
       if (actual && net.depCanceled[c]) continue;
       if (ready[net.depGroup[c]] > dep[c]) continue;
       boarded[run] = c;
+      legsOnRun[run] = legsAt[net.depGroup[c]] + 1;
     }
     if (actual && net.arrCanceled[c]) continue; // train passes this stop without stopping
     const group = net.arrGroup[c];
     if (group < 0) continue;
-    if (destinations.has(group) && arr[c] < bestArrival) {
+    const legs = legsOnRun[run];
+    if (destinations.has(group) && (arr[c] < bestArrival || (arr[c] === bestArrival && legs < bestLegs))) {
       bestArrival = arr[c];
+      bestLegs = legs;
       bestEnter = boarded[run];
       bestExit = c;
     }
     const readyAgain = arr[c] + net.groups[group].minTransfer;
-    if (readyAgain < ready[group]) {
+    if (readyAgain < ready[group] || (readyAgain === ready[group] && legs < legsAt[group])) {
       ready[group] = readyAgain;
+      legsAt[group] = legs;
       parentEnter[group] = boarded[run];
       parentExit[group] = c;
     }

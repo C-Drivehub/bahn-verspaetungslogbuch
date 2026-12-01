@@ -30,11 +30,13 @@ function runRanges(runIds, wanted) {
 
 function buildRun(columns, startDate, stations) {
   const C = TRAIN_COLUMN;
+  const actual = (planned, delay) => (planned === null || planned === undefined || delay === null || delay === undefined
+    ? null : Number(planned) + Number(delay));
   const stops = columns[C.runId].map((_, i) => {
     const arrivalPlanned = toClock(columns[C.arrivalPlanned][i], startDate);
-    const arrivalChanged = toClock(columns[C.arrivalActual][i], startDate);
+    const arrivalChanged = toClock(actual(columns[C.arrivalPlanned][i], columns[C.arrivalDelay][i]), startDate);
     const departurePlanned = toClock(columns[C.departurePlanned][i], startDate);
-    const departureChanged = toClock(columns[C.departureActual][i], startDate);
+    const departureChanged = toClock(actual(columns[C.departurePlanned][i], columns[C.departureDelay][i]), startDate);
     const station = stations[columns[C.station][i]];
     return {
       station: station?.name ?? '?',
