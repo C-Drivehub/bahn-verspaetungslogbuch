@@ -1,10 +1,10 @@
-name: Build and deploy to GitHub Pages
+name: Build data and deploy to GitHub Pages
 on:
   push:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # daily check for a new monthly file (cache hit = no data rebuild)
+    # every morning: add yesterday's raw data, drop the oldest day
     - cron: "37 4 * * *"
 permissions:
   contents: read
@@ -12,13 +12,11 @@ permissions:
   id-token: write
 concurrency:
   group: pages
-  cancel-in-progress: true
-env:
-  DATA_MONTHS: 3
+  cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 240
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -30,24 +28,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install duckdb==2.0.1
-      - id: datakey
-        run: echo "key=$(python3 tools/build_day_files.py --months $DATA_MONTHS --print-key)" >> "$GITHUB_OUTPUT"
-      - id: datacache
-        uses: actions/cache@v4
+      - run: pip install duckdb==2.0.1 pandas pyarrow lxml
+      - run: npm ci
+      # downloads (monthly files) and parsed raw days are kept between runs, so each run only adds new days
+      - uses: actions/cache/restore@v4
         with:
           path: data-cache
-          key: ${{ steps.datakey.outputs.key }}
-      - if: steps.datacache.outputs.cache-hit != 'true'
-        run: python3 tools/build_day_files.py --months $DATA_MONTHS --out data-cache
-      - run: npm ci
+          key: data-cache-${{ github.run_id }}
+          restore-keys: data-cache-
+      - name: Build data (rolling window, monthly + raw IRIS data)
+        run: python3 -m tools.pipeline.build_data --out dist/data --cache data-cache
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: data-cache
+          key: data-cache-${{ github.run_id }}
       - run: node tools/build.mjs --no-diagrams
       - name: Smoke test with real data (log only)
-        run: node tools/smoke_test.mjs data-cache 701 2026-10-01 || true
-      - name: Add day files to the site
-        run: |
-          cp -r data-cache dist/data
-          du -sh dist dist/data
+        run: node tools/smoke_test.mjs dist/data || true
+      - run: du -sh dist dist/data dist/data/trains dist/data/net
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -1,7 +1,7 @@
 {
-  "name": "Zuglauf-Viewer – Bahn-Verspätungslogbuch",
-  "short_name": "Zuglauf",
-  "description": "Soll- und Ist-Zeiten von DB-Zügen nachschlagen",
+  "name": "Bahn-Verspätungslogbuch",
+  "short_name": "Verspätungen",
+  "description": "Verbindungen und Zugläufe mit Soll- und Ist-Zeiten der DB prüfen",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

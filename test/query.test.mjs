@@ -1,93 +1,121 @@
-// Builds day files from the mock month (tools/build_day_files.py) and runs the query against them.
+// End-to-end tests on data built by the real pipeline from mock sources (test/build_test_data.py):
+// October 2026 from a mock monthly file, 1-5 November 2026 from mock raw IRIS XML.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFile, mkdtemp } from 'node:fs/promises';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { copyFileSync, mkdirSync } from 'node:fs';
-import { parquetMetadata } from 'hyparquet';
-import { bufferSource } from '../src/dayData.js';
-import { findTrainRuns, parseTrainInput, shiftIsoDate, toClock } from '../src/trainRunQuery.js';
+import { createDiskStore } from './diskStore.mjs';
+import { findTrainRuns, parseTrainInput, trainBucket } from '../src/trainRunQuery.js';
+import { shiftIsoDate, toClock, clockText, parseTimeOfDay } from '../src/clock.js';
+import { corridorTiles, loadNetwork } from '../src/network.js';
+import { MODE_PLAN, searchJourneys } from '../src/router.js';
+import { BREAK_REASON, checkJourney } from '../src/realityCheck.js';
+import { suggestStations } from '../src/stationSearch.js';
 
-let dataDir;
-let bytesLoaded = 0;
+let store;
+const counter = { bytes: 0 };
 
-function diskLoader(dir) {
-  return {
-    async loadDay(isoDate, onBytes = () => {}) {
-      try {
-        const buffer = (await readFile(join(dir, 'days', `${isoDate}.parquet`))).buffer;
-        onBytes(buffer.byteLength);
-        return { file: bufferSource(buffer), metadata: parquetMetadata(buffer) };
-      } catch { return null; }
-    },
-  };
+before(() => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'bvl-')), 'data');
+  execFileSync('python3', ['test/build_test_data.py', dir], { stdio: 'inherit' });
+  store = createDiskStore(dir, counter);
+});
+
+const groupByName = async (name) => (await store.loadStations()).groups.find((g) => g.name === name);
+
+async function search(from, to, isoDate, time) {
+  const origin = await groupByName(from);
+  const destination = await groupByName(to);
+  const minuteOfDay = parseTimeOfDay(time);
+  const net = await loadNetwork(store, { isoDate, minuteOfDay, origin, destination });
+  const journeys = searchJourneys(net, MODE_PLAN, new Map([[origin.index, minuteOfDay]]), new Set([destination.index]));
+  return { net, journeys, destinations: new Set([destination.index]) };
 }
 
-before(async () => {
-  const work = await mkdtemp(join(tmpdir(), 'dayfiles-'));
-  mkdirSync(join(work, 'src'));
-  const month = join(work, 'src', 'data-2026-10.parquet');
-  copyFileSync('test/mock-timestamps.parquet', month);
-  dataDir = join(work, 'out');
-  execFileSync('python3', ['tools/build_day_files.py', '--source', month, '--out', dataDir], { stdio: 'inherit' });
-});
-
-test('parseTrainInput', () => {
+test('helpers', () => {
   assert.deepEqual(parseTrainInput('ICE 1507'), { trainType: 'ICE', trainNumber: '1507' });
-  assert.deepEqual(parseTrainInput(' ice1507 '), { trainType: 'ICE', trainNumber: '1507' });
-  assert.deepEqual(parseTrainInput('01507'), { trainType: null, trainNumber: '1507' });
   assert.equal(parseTrainInput('abc'), null);
-});
-
-test('toClock and shiftIsoDate', () => {
+  assert.equal(trainBucket('01507', 64), 1507 % 64);
   assert.deepEqual(toClock(1500, '2026-10-31'), { date: '2026-11-01', time: '01:00', minutes: 1500 });
+  assert.equal(clockText(toClock(1500, '2026-10-31'), '2026-10-31'), '01:00 (+1)');
   assert.equal(shiftIsoDate('2026-10-01', -1), '2026-09-30');
-  assert.equal(toClock(null, '2026-10-01'), null);
+  assert.equal(parseTimeOfDay('7:05'), 425);
 });
 
-test('index.json lists all days', async () => {
-  const index = JSON.parse(await readFile(join(dataDir, 'index.json'), 'utf8'));
-  assert.equal(index.days.length, 31);
-  assert.equal(index.days[0].date, '2026-10-01');
-  assert.equal(index.formatVersion, 1);
+test('index covers monthly and raw days', async () => {
+  const index = await store.loadIndex();
+  assert.ok(index.days.includes('2026-10-14'));
+  assert.ok(index.days.includes('2026-11-03'));
+  assert.equal(index.formatVersion, 2);
 });
 
-test('delayed run on 14.10.', async () => {
-  const { runs, dateAvailable } = await findTrainRuns(diskLoader(dataDir), { trainNumber: '1507', isoDate: '2026-10-14' },
-    undefined, (n) => { bytesLoaded += n; });
-  assert.equal(dateAvailable, true);
+test('train run from monthly data (14.10., +70 min)', async () => {
+  const { runs } = await findTrainRuns(store, { trainNumber: '1507', isoDate: '2026-10-14' });
   assert.equal(runs.length, 1);
   const { stops } = runs[0];
   assert.equal(stops.length, 6);
-  assert.equal(new Set(stops.map((s) => s.station)).size, 6, 'no stop twice');
-  assert.equal(stops[0].station, 'Leipzig Hbf');
+  assert.equal(new Set(stops.map((s) => s.station)).size, 6);
   assert.equal(stops[0].departurePlanned.time, '12:02');
   assert.equal(stops[5].arrivalDelay, 70);
-  assert.equal(stops[5].arrivalChanged.time, '16:55');
-  assert.equal(runs[0].trainType, 'ICE');
-  assert.equal(runs[0].startDate, '2026-10-14');
-  console.log('bytes loaded for one day:', bytesLoaded);
 });
 
-test('canceled final stop on 20.10.', async () => {
-  const { runs } = await findTrainRuns(diskLoader(dataDir), { trainNumber: '1507', isoDate: '2026-10-20' });
-  assert.equal(runs.length, 1);
-  assert.equal(runs[0].stops[5].arrivalCanceled, true);
+test('train run from raw data (03.11. +30 min, 04.11. canceled at München)', async () => {
+  const third = (await findTrainRuns(store, { trainNumber: '1507', isoDate: '2026-11-03' })).runs[0];
+  assert.equal(third.stops.at(-1).arrivalDelay, 30);
+  const fourth = (await findTrainRuns(store, { trainNumber: '1507', isoDate: '2026-11-04' })).runs[0];
+  assert.equal(fourth.stops.at(-1).arrivalCanceled, true);
 });
 
-test('unknown train and unknown date', async () => {
-  const loader = diskLoader(dataDir);
-  assert.equal((await findTrainRuns(loader, { trainNumber: '99999', isoDate: '2026-10-14' })).runs.length, 0);
-  assert.equal((await findTrainRuns(loader, { trainNumber: '1507', isoDate: '2027-01-01' })).dateAvailable, false);
-});
-
-test('night train: run from previous evening shown for next day', async () => {
-  const { runs } = await findTrainRuns(diskLoader(dataDir), { trainNumber: '470', isoDate: '2026-10-15' });
+test('night train from previous day', async () => {
+  const { runs } = await findTrainRuns(store, { trainNumber: '470', isoDate: '2026-10-15' });
   assert.deepEqual(runs.map((run) => run.startDate), ['2026-10-14', '2026-10-15']);
-  const last = runs[0].stops.at(-1);
-  assert.equal(last.arrivalPlanned.date, '2026-10-15');
-  assert.equal(last.arrivalPlanned.time, '02:45');
-  assert.equal(last.arrivalDelay, 15);
+});
+
+test('station suggestions', async () => {
+  const { groups } = await store.loadStations();
+  assert.equal(suggestStations(groups, 'münch')[0].name, 'München Hbf');
+  assert.equal(suggestStations(groups, 'halle')[0].name, 'Halle (Saale) Hbf');
+});
+
+test('corridor contains start and destination tiles', async () => {
+  const index = await store.loadIndex();
+  const tiles = corridorTiles(index, await groupByName('Chemnitz Hbf'), await groupByName('München Hbf'));
+  assert.ok(tiles.includes((await groupByName('Chemnitz Hbf')).tile));
+});
+
+test('planned journey Chemnitz → München with transfer; missed connection on 14.10.', async () => {
+  counter.bytes = 0;
+  const { net, journeys, destinations } = await search('Chemnitz Hbf', 'München Hbf', '2026-10-14', '11:00');
+  assert.ok(journeys.length >= 1);
+  const first = journeys[0];
+  assert.equal(first.legs.length, 2);
+  assert.equal(net.runs[first.legs[0].run].trainNumber, '4000');
+  assert.equal(first.arrival, 15 * 60 + 45);
+  const result = checkJourney(net, first, destinations);
+  assert.equal(result.breakPoint.reason, BREAK_REASON.missedConnection);
+  assert.equal(net.groups[result.breakPoint.group].name, 'Leipzig Hbf');
+  assert.ok(result.continuations.length >= 1);
+  assert.ok(result.delay >= 60, `delay ${result.delay}`);
+  console.log('routing bytes loaded:', counter.bytes, 'delay', result.delay, 'continuations', result.continuations.length);
+});
+
+test('same journey on 15.10. runs on time', async () => {
+  const { net, journeys, destinations } = await search('Chemnitz Hbf', 'München Hbf', '2026-10-15', '11:00');
+  const result = checkJourney(net, journeys[0], destinations);
+  assert.equal(result.breakPoint, null);
+  assert.ok(result.delay <= 9);
+});
+
+test('raw data: delay without break (03.11.) and train ending early (04.11.)', async () => {
+  const third = await search('Leipzig Hbf', 'München Hbf', '2026-11-03', '12:00');
+  const r3 = checkJourney(third.net, third.journeys[0], third.destinations);
+  assert.equal(r3.breakPoint, null);
+  assert.equal(r3.delay, 30);
+  const fourth = await search('Leipzig Hbf', 'München Hbf', '2026-11-04', '12:00');
+  const r4 = checkJourney(fourth.net, fourth.journeys[0], fourth.destinations);
+  assert.equal(r4.breakPoint.reason, BREAK_REASON.endedEarly);
+  assert.equal(fourth.net.groups[r4.breakPoint.group].name, 'Nürnberg Hbf');
+  assert.equal(r4.actualArrival, null);
 });

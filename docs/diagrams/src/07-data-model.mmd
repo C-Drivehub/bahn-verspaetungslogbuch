@@ -3,15 +3,13 @@ title: "Data model (generated from code)"
 ---
 
 erDiagram
-  DAY_FILE_ROW {
+  TRAIN_SHARD_ROW {
     field run_id
     field train_type
     field train_number
     field line_number
-    field final_destination
     field stop_index
     field station
-    field eva
     field arr_plan
     field arr_actual
     field dep_plan
@@ -19,13 +17,45 @@ erDiagram
     field arr_canceled
     field dep_canceled
   }
+  CONNECTION_ROW {
+    field run_id
+    field train_type
+    field train_number
+    field dep_station
+    field arr_station
+    field dep_plan
+    field dep_actual
+    field arr_plan
+    field arr_actual
+    field dep_canceled
+    field arr_canceled
+  }
+  STATION_GROUP {
+    field name
+    field lat
+    field lon
+    field minTransfer
+    field tile
+    field weight
+  }
+  STATION_ID {
+    field eva
+    field name
+    field group
+  }
   INDEX_JSON {
     field formatVersion
     field version
     field generatedAt
-    field sourceMonths
-    field totalBytes
+    field window
+    field sources
     field days
+    field trainBuckets
+    field tileLatDeg
+    field tileLonDeg
+    field unplacedTile
+    field tiles
+    field totalBytes
   }
   RUN {
     field runKey
@@ -45,10 +75,14 @@ erDiagram
     field departureDelay
     field departurePlanned
     field eva
+    field group
     field station
     field stopIndex
   }
-  INDEX_JSON ||--|{ DAY_FILE_ROW : "lists day files (days/DATE.parquet)"
-  DAY_FILE_ROW }o--|| RUN : "grouped by run_id (trip id + start time)"
+  INDEX_JSON ||--|{ TRAIN_SHARD_ROW : "days, trainBuckets (trains/DATE/BUCKET)"
+  INDEX_JSON ||--|{ CONNECTION_ROW : "days, tiles (net/DATE/fv, t_TILE)"
+  STATION_GROUP ||--|{ STATION_ID : "group"
+  TRAIN_SHARD_ROW }o--|| STATION_ID : "station = index"
+  CONNECTION_ROW }o--|| STATION_ID : "dep_station / arr_station = index"
+  TRAIN_SHARD_ROW }o--|| RUN : "run_id (trip id + start time)"
   RUN ||--|{ STOP : "sorted by stop_index"
-  DAY_FILE_ROW ||--|| STOP : "one row becomes one stop"

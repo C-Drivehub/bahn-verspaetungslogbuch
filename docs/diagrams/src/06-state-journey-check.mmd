@@ -1,0 +1,17 @@
+---
+title: "State: planned journey during the reality check"
+---
+stateDiagram-v2
+  [*] --> Planned
+  Planned --> OnBoard: train departs (actual)
+  Planned --> Broken: train canceled at boarding stop
+  OnBoard --> Changing: arrives at transfer station
+  Changing --> OnBoard: arrival + min transfer ≤ actual departure
+  Changing --> Broken: connection missed
+  OnBoard --> Broken: train ends early (arrival canceled)
+  OnBoard --> Arrived: arrives at destination
+  Broken --> Continuing: CSA on actual times finds onward journey
+  Broken --> Unknown: no onward journey in the data
+  Continuing --> Arrived
+  Arrived --> [*]: delay = actual − planned arrival
+  Unknown --> [*]

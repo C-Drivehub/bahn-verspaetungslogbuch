@@ -5,23 +5,25 @@ flowchart TB
   subgraph device["Phone / desktop browser"]
     page["index.html<br/>UI + bundled JS (hyparquet, Manrope embedded)"]:::system
     sw["sw.js service worker<br/>offline app shell"]
-    datacache[("Cache Storage<br/>downloaded day files")]:::store
+    datacache[("Cache Storage<br/>downloaded data files (per data version)")]:::store
     page -- "registers" --> sw
-    page -- "stores / reuses" --> datacache
+    page <--> datacache
   end
   subgraph github["GitHub: C-Drivehub/bahn-verspaetungslogbuch"]
-    repo["Repository<br/>src/, tools/, docs/"]
-    action["GitHub Actions pages.yml<br/>build app + day files, deploy"]
-    acache[("Actions cache<br/>day files per source months")]:::store
-    site[("GitHub Pages<br/>app + data/index.json + data/days/*.parquet")]:::store
+    repo["Repository<br/>src/, tools/pipeline/, docs/"]
+    action["GitHub Actions pages.yml<br/>pipeline + app build + deploy (daily)"]
+    acache[("Actions cache<br/>monthly downloads, parsed raw days")]:::store
+    site[("GitHub Pages<br/>app + data/ (index, stations, trains/, net/)")]:::store
   end
   subgraph hf["Hugging Face"]
-    parquet[("monthly_processed_data/<br/>data-YYYY-MM.parquet")]:::store
+    monthly[("monthly_processed_data/")]:::store
+    raw[("raw_data/ (IRIS XML)")]:::store
   end
   repo --> action
-  action -- "download last 3 months" --> parquet
+  action -- "completed months" --> monthly
+  action -- "recent days" --> raw
   action <--> acache
   action -- "deploy" --> site
-  site -- "index.json, one day file per date" --> page
+  site -- "only the files a query needs" --> page
   classDef system fill:#f28a3c,color:#fff,stroke:#c46a24
   classDef store fill:#2f9a68,color:#fff,stroke:#1d6b47

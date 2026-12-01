@@ -6,22 +6,44 @@ flowchart TB
   subgraph L0["ui"]
     main["main"]
     view["view"]
+    journeyView["journeyView"]
   end
   subgraph L1["domain"]
     trainRunQuery["trainRunQuery"]
+    router["router"]
+    realityCheck["realityCheck"]
+    stationSearch["stationSearch"]
+    clock["clock"]
   end
   subgraph L2["data access"]
-    dayData["dayData"]
+    dataStore["dataStore"]
+    parquetColumns["parquetColumns"]
+    network["network"]
   end
   subgraph L3["external library"]
     hyparquet["hyparquet"]
     hyparquet_compressors["hyparquet-compressors"]
   end
-  dayData -- "1" --> hyparquet
-  main -- "1" --> dayData
+  dataStore -- "1" --> hyparquet
+  journeyView -- "1" --> clock
+  journeyView -- "2" --> realityCheck
+  journeyView -- "4" --> view
+  main -- "2" --> clock
+  main -- "1" --> dataStore
   main -- "2" --> trainRunQuery
-  main -- "3" --> view
-  trainRunQuery -- "1" --> hyparquet
-  trainRunQuery -- "1" --> hyparquet_compressors
+  main -- "1" --> network
+  main -- "2" --> router
+  main -- "1" --> realityCheck
+  main -- "1" --> stationSearch
+  main -- "2" --> view
+  main -- "1" --> journeyView
+  network -- "1" --> clock
+  network -- "1" --> parquetColumns
+  parquetColumns -- "1" --> hyparquet
+  parquetColumns -- "1" --> hyparquet_compressors
+  realityCheck -- "3" --> router
+  trainRunQuery -- "1" --> parquetColumns
+  trainRunQuery -- "2" --> clock
+  view -- "2" --> clock
   note["config.js (shared constants) is used by all modules and omitted"]:::note
   classDef note fill:#fff0e3,stroke:#f28a3c

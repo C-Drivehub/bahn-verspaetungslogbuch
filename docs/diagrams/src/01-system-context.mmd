@@ -3,14 +3,16 @@ title: "System context"
 ---
 flowchart LR
   user(["Cornelius<br/>(train traveller, BahnCard 100)"]):::person
-  viewer["Train run viewer<br/>(PWA on GitHub Pages)"]:::system
-  job["Data job<br/>(GitHub Actions, daily check)"]:::system
-  hf[("Hugging Face<br/>piebro/deutsche-bahn-data<br/>monthly files")]:::store
-  db["Deutsche Bahn<br/>Timetables API"]:::ext
-  user -- "train number + date" --> viewer
-  viewer -- "train run with planned/actual times" --> user
-  job -- "downloads last 3 months" --> hf
-  job -- "per-day data files" --> viewer
+  app["Bahn-Verspätungslogbuch<br/>(PWA on GitHub Pages)"]:::system
+  job["Data job<br/>(GitHub Actions, daily)"]:::system
+  hf[("Hugging Face<br/>piebro/deutsche-bahn-data<br/>monthly files + raw IRIS responses")]:::store
+  stations[("db-stations package<br/>DB InfraGO station data")]:::store
+  db["Deutsche Bahn<br/>Timetables API (IRIS)"]:::ext
+  user -- "connection (from, to, date, time) / train number + date" --> app
+  app -- "planned vs actual journey, delay at destination, train runs" --> user
+  job -- "downloads rolling 92-day window" --> hf
+  job -- "coordinates, station groups" --> stations
+  job -- "train shards, network tiles, stations.json" --> app
   db -. "collected 4x daily by piebro job" .-> hf
   classDef person fill:#2f9a68,color:#fff,stroke:#1d6b47
   classDef system fill:#f28a3c,color:#fff,stroke:#c46a24

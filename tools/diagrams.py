@@ -38,17 +38,20 @@ THEME = {
 }
 
 LAYERS = {
-    "ui": ["main", "view"],
-    "domain": ["trainRunQuery"],
-    "data access": ["dayData"],
+    "ui": ["main", "view", "journeyView"],
+    "domain": ["trainRunQuery", "router", "realityCheck", "stationSearch", "clock"],
+    "data access": ["dataStore", "parquetColumns", "network"],
 }
 
 # Relations that are not visible as code references.
 DATA_MODEL_RELATIONS = [
-    'INDEX_JSON ||--|{ DAY_FILE_ROW : "lists day files (days/DATE.parquet)"',
-    'DAY_FILE_ROW }o--|| RUN : "grouped by run_id (trip id + start time)"',
+    'INDEX_JSON ||--|{ TRAIN_SHARD_ROW : "days, trainBuckets (trains/DATE/BUCKET)"',
+    'INDEX_JSON ||--|{ CONNECTION_ROW : "days, tiles (net/DATE/fv, t_TILE)"',
+    'STATION_GROUP ||--|{ STATION_ID : "group"',
+    'TRAIN_SHARD_ROW }o--|| STATION_ID : "station = index"',
+    'CONNECTION_ROW }o--|| STATION_ID : "dep_station / arr_station = index"',
+    'TRAIN_SHARD_ROW }o--|| RUN : "run_id (trip id + start time)"',
     'RUN ||--|{ STOP : "sorted by stop_index"',
-    'DAY_FILE_ROW ||--|| STOP : "one row becomes one stop"',
 ]
 
 
@@ -58,20 +61,34 @@ def header(title):
 
 def generate_data_model():
     config = (SRC_DIR / "config.js").read_text()
-    block = re.search(r"export const DAY_COLUMN = Object\.freeze\(\{(.*?)\}\);", config, re.S).group(1)
+    block = re.search(r"export const TRAIN_COLUMN = Object\.freeze\(\{(.*?)\}\);", config, re.S).group(1)
     columns = re.findall(r"\w+:\s*'([a-z_]+)'", block)
+    connection_block = re.search(r"export const CONNECTION_COLUMN = Object\.freeze\(\{(.*?)\}\);", config, re.S).group(1)
+    connection_columns = re.findall(r"\w+:\s*'([a-z_]+)'", connection_block)
+    stations_script = (ROOT / "tools/pipeline/stations.py").read_text()
+    group_columns = re.findall(r'"(\w+)"', re.search(r'"groupColumns": \[(.*?)\]', stations_script).group(1))
+    station_columns = re.findall(r'"(\w+)"', re.search(r'"stationColumns": \[(.*?)\]', stations_script).group(1))
     query = (SRC_DIR / "trainRunQuery.js").read_text()
-    stop_block = re.search(r"stops\.push\(\{(.*?)\}\);", query, re.S).group(1)
+    stop_block = re.search(r"return \{\n\s+station:(.*?)\n\s+\};", query, re.S).group(0)
     keyed = re.findall(r"(\w+):", stop_block)
     shorthand = [name for line in re.findall(r"^\s*((?:\w+,\s*)+)$", stop_block, re.M) for name in re.findall(r"\w+", line)]
     stop_fields = sorted(set(keyed + shorthand))
-    run_block = re.search(r"return \{\n\s+runKey:(.*?)\n\s+stops,\n\s+\};", query, re.S).group(0)
+    run_block = re.search(r"return \{\n\s+runKey:(.*?)\n\s+\};", query, re.S).group(0)
     run_fields = re.findall(r"^\s+(\w+)[:,]", run_block, re.M)
-    script = (ROOT / "tools/build_day_files.py").read_text()
+    script = (ROOT / "tools/pipeline/build_data.py").read_text()
     index_fields = re.findall(r'^\s+"(\w+)":', script[script.index("index = {"):], re.M)
     lines = [header("Data model (generated from code)"), "erDiagram"]
-    lines.append("  DAY_FILE_ROW {")
+    lines.append("  TRAIN_SHARD_ROW {")
     lines += [f"    field {name}" for name in columns]
+    lines.append("  }")
+    lines.append("  CONNECTION_ROW {")
+    lines += [f"    field {name}" for name in connection_columns]
+    lines.append("  }")
+    lines.append("  STATION_GROUP {")
+    lines += [f"    field {name}" for name in group_columns]
+    lines.append("  }")
+    lines.append("  STATION_ID {")
+    lines += [f"    field {name}" for name in station_columns]
     lines.append("  }")
     lines.append("  INDEX_JSON {")
     lines += [f"    field {name}" for name in index_fields]
@@ -185,7 +202,7 @@ h2{{margin:0;font-size:17px}} .kind{{margin:0 0 8px;font-size:13px;color:#5b7166
 img{{max-width:100%;height:auto}} .matrix{{border-collapse:collapse;font-size:13px}}
 .matrix th,.matrix td{{border:1px solid #d5e5da;padding:4px 8px;text-align:center}}</style></head>
 <body><main><h1>Train run viewer – architecture diagrams</h1>
-<p>No lifecycle (state) diagram: the viewer has no objects with states.</p>
+<p>All diagrams: English. 06 shows the states of a planned journey during the reality check.</p>
 {''.join(sections)}
 <section><h2>Dependency matrix (number of imported names)</h2><p class='kind'>generated from code</p>
 {dependency_matrix(deps)}</section></main></body></html>"""

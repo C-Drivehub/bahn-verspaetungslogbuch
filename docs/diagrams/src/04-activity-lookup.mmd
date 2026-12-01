@@ -1,33 +1,28 @@
 ---
-title: "Workflow: look up a train run"
+title: "Workflow: check a connection"
 ---
 flowchart TB
   subgraph U["User"]
-    a1["enter train number + date"] --> a2["tap 'Zuglauf anzeigen'"]
-    a9["read run, delays, cancellations"]
+    a1["choose from / to station, date, time"] --> a2["tap 'Verbindungen prüfen'"]
+    a9["read actual arrival + delay, open details"]
+    a10["optionally pick the onward train actually taken"]
   end
-  subgraph A["Viewer"]
-    b1{"input valid?"}:::decision
-    b2{"date in index.json?"}:::decision
-    b3["load day file (Cache Storage, else download)"]
-    b4["read train_number + run_id columns of the day"]
-    b5["read all columns for the row ranges of matching runs"]
-    b6{"nothing found or night train?"}:::decision
-    b7["same for previous day, keep runs stopping on the date"]
-    b8["sort stops, compute delays, render run cards"]
-    warn["warning in status line"]:::decision
+  subgraph A["App"]
+    b1["corridor tiles between from and to"]
+    b2["load fv + tile files of the day (and day before/after near midnight)"]
+    b3["CSA on planned times → up to 5 journeys"]
+    b4{"for each journey: leg canceled, connection missed or train ended early?"}:::decision
+    b5["actual arrival of last leg"]
+    b6["CSA on actual times from the break station → onward journeys"]
+    b7["delay = actual − planned arrival, render cards"]
   end
-  subgraph S["GitHub Pages / cache"]
-    c1[("data/days/DATE.parquet")]:::store
+  subgraph S["GitHub Pages / Cache Storage"]
+    c1[("net/DATE/fv.parquet, net/DATE/t_TILE.parquet")]:::store
   end
-  a2 --> b1
-  b1 -- no --> warn
-  b1 -- yes --> b2
-  b2 -- no --> warn
-  b2 -- yes --> b3 --> b4 --> b5 --> b6
-  b6 -- yes --> b7 --> b8
-  b6 -- no --> b8
-  b8 --> a9
-  b3 & b7 -.-> c1
+  a2 --> b1 --> b2 --> b3 --> b4
+  b4 -- no --> b5 --> b7
+  b4 -- yes --> b6 --> b7
+  b7 --> a9 --> a10 --> b7
+  b2 -.-> c1
   classDef decision fill:#fff0e3,stroke:#f28a3c
   classDef store fill:#2f9a68,color:#fff,stroke:#1d6b47

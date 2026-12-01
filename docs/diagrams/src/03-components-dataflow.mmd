@@ -2,29 +2,29 @@
 title: "Components and data flow"
 ---
 flowchart LR
-  in1[/"train input text"/]:::input
-  in2[/"date (YYYY-MM-DD)"/]:::input
-  main["main.js<br/>inputs, status, date range"]:::key
-  parse["parseTrainInput()<br/>in: text → out: type, number"]
-  loader["dayData.js<br/>in: date → out: day file (buffer + metadata),<br/>index.json, cache"]
-  query["trainRunQuery.js findTrainRuns()<br/>in: loader, number, date → out: runs<br/>(+ previous day for night trains)"]:::key
-  view["view.js<br/>in: run → out: DOM card"]
-  cfg["config.js<br/>constants, column names, data URL"]
+  subgraph pipeline["Data pipeline (Python, tools/pipeline)"]
+    src["sources.py<br/>in: window → out: monthly files, merged raw stops"]:::key
+    vend["vendor_piebro (MIT)<br/>in: IRIS XML → out: plan/fchg snapshots → stops"]
+    st["stations.py<br/>in: station ids + db-stations → out: groups, coords, tiles"]
+    bd["build_data.py<br/>in: stops → out: trains/, net/, stations.json, index.json"]:::key
+    src --> vend --> src --> bd
+    st --> bd
+  end
+  subgraph app["App (JavaScript, src)"]
+    store["dataStore.js<br/>in: path → out: parquet / stations (cached)"]
+    trq["trainRunQuery.js<br/>in: number, date → out: runs"]
+    net["network.js<br/>in: from, to, date, time → out: connection arrays (corridor tiles)"]:::key
+    router["router.js<br/>CSA plan/actual → journeys"]:::key
+    rc["realityCheck.js<br/>in: planned journey → out: break point, continuations, delay"]:::key
+    search["stationSearch.js<br/>in: text → out: station suggestions"]
+    views["view.js / journeyView.js<br/>in: runs, checks → out: cards"]
+    main["main.js<br/>tabs, inputs, status"]
+    main --> trq & net & search
+    trq & net --> store
+    net --> router --> rc --> views
+    trq --> views
+  end
   site[("data/ on GitHub Pages")]:::store
-  cache[("Cache Storage")]:::store
-  build["tools/build_day_files.py<br/>in: monthly files → out: day files + index"]:::key
-  hf[("Hugging Face monthly files")]:::store
-  out[\"train run card + status line"\]:::output
-  in1 --> main --> parse --> query
-  in2 --> main
-  main --> loader
-  loader -- "fetch" --> site
-  loader <--> cache
-  loader -- "day" --> query
-  query -- "runs" --> main --> view --> out
-  hf --> build --> site
-  cfg -.-> main & loader & query & view
-  classDef input fill:#eef6f1,stroke:#2f9a68
-  classDef output fill:#fff0e3,stroke:#f28a3c
+  bd --> site --> store
   classDef key fill:#f28a3c,color:#fff,stroke:#c46a24
   classDef store fill:#2f9a68,color:#fff,stroke:#1d6b47

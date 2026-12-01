@@ -1,20 +1,22 @@
 ---
-title: "Sequence: monthly data update and lookup"
+title: "Sequence: daily data update"
 ---
 sequenceDiagram
-  participant Cron as GitHub Actions (daily)
-  participant Build as build_day_files.py
+  participant Cron as GitHub Actions (daily 04:37 UTC)
+  participant Cache as Actions cache
+  participant Build as build_data.py
   participant HF as Hugging Face
   participant Pages as GitHub Pages
-  actor User
-  participant App as Viewer (browser)
-  Cron->>Build: --print-key (latest 3 months + sizes)
-  alt cache miss (new month)
-    Build->>HF: download 3 monthly files
-    Build->>Build: DuckDB: run id, minutes, split per start day
+  Cron->>Cache: restore monthly downloads + parsed raw days
+  Build->>HF: list monthly files, choose months inside the 92-day window
+  Build->>HF: download new monthly files (if any)
+  loop each recent day not covered by monthly files
+    Build->>HF: list raw files of the day
+    alt files changed since last run
+      Build->>HF: download raw IRIS responses
+      Build->>Build: parse XML (vendored piebro parser)
+    end
   end
-  Cron->>Pages: deploy app + data/
-  User->>App: train number + date
-  App->>Pages: GET data/index.json
-  App->>Pages: GET data/days/DATE.parquet (once, then Cache Storage)
-  App-->>User: train run card
+  Build->>Build: merge snapshots, union with monthly, stations, train shards, network tiles
+  Cron->>Cache: save cache
+  Cron->>Pages: deploy app + data

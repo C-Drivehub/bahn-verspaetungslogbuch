@@ -1,7 +1,7 @@
 // Service worker: keeps the app shell available offline.
 // Network-first for the app shell (updates arrive immediately), cache as fallback.
 // Data files under data/ are not handled here.
-const CACHE_NAME = 'zuglauf-shell-v2';
+const CACHE_NAME = 'zuglauf-shell-v3';
 const DATA_PATH_SEGMENT = '/data/'; // day files are cached by the page itself (dayData.js)
 const SHELL_FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 

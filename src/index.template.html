@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zuglauf-Viewer</title>
+<title>Bahn-Verspätungslogbuch</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#2f9a68">
 <link rel="icon" href="icon-192.png">
@@ -95,6 +95,46 @@ input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 4px v
 .tag.critical { color: var(--critical); }
 .empty { border: 2px dashed var(--line); border-radius: var(--radius-row); padding: 18px; text-align: center;
   color: var(--ink-soft); margin-top: 16px; }
+
+.tabs { display: flex; gap: 22px; border-bottom: 2px solid var(--line); margin-top: 16px; }
+.tab { background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -2px; padding: 10px 2px;
+  font-weight: 700; font-size: 15px; color: var(--ink-soft); cursor: pointer; min-height: 44px; }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.tab-panel[hidden] { display: none; }
+.connection-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.connection-form .btn.primary { grid-column: 1 / -1; }
+.station-field { position: relative; }
+.station-field input { width: 100%; }
+.suggestions { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; margin-top: 4px; background: var(--surface);
+  border: 2px solid var(--field-border); border-radius: var(--radius-row); overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+.suggestions[hidden] { display: none; }
+.suggestion { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line);
+  padding: 10px 12px; min-height: 44px; font-weight: 500; cursor: pointer; }
+.suggestion:first-child { border-top: 0; }
+.suggestion:hover, .suggestion:focus { background: var(--accent-bg); outline: none; }
+.suggestion small { color: var(--ink-soft); font-weight: 400; margin-left: 6px; }
+input[type="time"] { border: 2px solid var(--field-border); background: var(--field-bg); color: var(--ink);
+  border-radius: var(--radius-row); padding: 9px 12px; font-size: 16px; font-weight: 500; min-height: 44px; }
+.journey { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--primary);
+  border-radius: var(--radius-row); padding: 16px; margin-top: 16px; }
+.journey.late { border-left-color: var(--critical); }
+.journey-head h2 { margin: 0; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.journey .kpi { margin-top: 10px; }
+.journey-details { margin-top: 10px; }
+.journey-details summary { font-weight: 600; cursor: pointer; min-height: 32px; }
+.legs { list-style: none; margin: 8px 0 0; padding: 0; }
+.leg { border-top: 1px solid var(--line); padding: 8px 0; }
+.leg.not-reached { opacity: .6; }
+.leg-train { font-weight: 800; }
+.leg-line { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.time-pair { display: inline-flex; gap: 6px; align-items: baseline; min-width: 6.5em; }
+.leg-station { font-weight: 600; }
+.continuation h3 { margin: 12px 0 0; font-size: 16px; }
+.choice-label { font-size: 13px; color: var(--ink-soft); margin: 10px 0 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { border: 2px solid var(--field-border); background: var(--field-bg); color: var(--ink-soft); border-radius: 999px;
+  padding: 6px 12px; min-height: 40px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.chip.active { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
 footer { margin-top: 28px; font-size: 13px; color: var(--ink-soft); }
 footer a { color: inherit; }
 @media (max-width: 720px) {
@@ -106,24 +146,59 @@ footer a { color: inherit; }
 <body>
 <main class="wrap">
   <header class="shield">
-    <h1>Zuglauf-Viewer</h1>
+    <h1>Bahn-Verspätungslogbuch</h1>
     <p id="data-range">Soll- und Ist-Zeiten der DB</p>
   </header>
-  <div id="query-form" class="query-form">
-    <label class="field">Zugnummer
-      <input id="train-input" type="text" inputmode="text" autocomplete="off" placeholder="z. B. ICE 1507" required>
-    </label>
-    <label class="field">Datum
-      <input id="date-input" type="date" required>
-    </label>
-    <button id="submit-button" class="btn primary" type="button">Zuglauf anzeigen</button>
-  </div>
-  <p id="status" class="status" role="status">Wird geladen …</p>
-  <section id="results" aria-live="polite"></section>
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-btn-connection" data-tab="connection" aria-selected="true">Verbindung</button>
+    <button class="tab" role="tab" id="tab-btn-train" data-tab="train" aria-selected="false">Zuglauf</button>
+  </nav>
+
+  <section class="tab-panel" id="panel-connection" role="tabpanel">
+    <div class="query-form connection-form">
+      <label class="field">Von
+        <span class="station-field">
+          <input id="from-input" type="text" autocomplete="off" placeholder="z. B. Chemnitz Hbf">
+          <span class="suggestions" id="from-suggestions" hidden></span>
+        </span>
+      </label>
+      <label class="field">Nach
+        <span class="station-field">
+          <input id="to-input" type="text" autocomplete="off" placeholder="z. B. München Hbf">
+          <span class="suggestions" id="to-suggestions" hidden></span>
+        </span>
+      </label>
+      <label class="field">Datum
+        <input id="connection-date" type="date">
+      </label>
+      <label class="field">Abfahrt ab
+        <input id="connection-time" type="time" value="08:00">
+      </label>
+      <button id="connection-button" class="btn primary" type="button">Verbindungen prüfen</button>
+    </div>
+    <p id="connection-status" class="status" role="status">Wird geladen …</p>
+    <section id="connection-results" aria-live="polite"></section>
+  </section>
+
+  <section class="tab-panel" id="panel-train" role="tabpanel" hidden>
+    <div id="query-form" class="query-form">
+      <label class="field">Zugnummer
+        <input id="train-input" type="text" inputmode="text" autocomplete="off" placeholder="z. B. ICE 1507">
+      </label>
+      <label class="field">Datum
+        <input id="date-input" type="date">
+      </label>
+      <button id="submit-button" class="btn primary" type="button">Zuglauf anzeigen</button>
+    </div>
+    <p id="status" class="status" role="status">Wird geladen …</p>
+    <section id="results" aria-live="polite"></section>
+  </section>
   <footer>
-    Daten: Deutsche Bahn (Timetables API), gesammelt von Piet Brömmel,
-    <a href="https://huggingface.co/datasets/piebro/deutsche-bahn-data">piebro/deutsche-bahn-data</a>, Lizenz CC BY 4.0.
-    Ohne Gewähr – „keine Änderung gemeldet“ heißt: Die DB hat keine abweichende Zeit gemeldet.
+    Fahrplan- und Ist-Daten: Deutsche Bahn (Timetables API), gesammelt von Piet Brömmel,
+    <a href="https://huggingface.co/datasets/piebro/deutsche-bahn-data">piebro/deutsche-bahn-data</a>, CC BY 4.0;
+    aufbereitet (Tagesdateien, Verbindungsnetz). Bahnhöfe: DB InfraGO (CC BY 4.0) über
+    <a href="https://github.com/public-transport/db-stations">db-stations</a>.
+    Umstiegszeiten sind Annahmen (4–8 min je nach Bahnhofsgröße). Ohne Gewähr.
   </footer>
 </main>
 <script type="module">
