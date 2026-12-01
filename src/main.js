@@ -9,7 +9,6 @@ const megabyteFormat = new Intl.NumberFormat('de-DE', {
   minimumFractionDigits: MEGABYTE_DECIMALS, maximumFractionDigits: MEGABYTE_DECIMALS,
 });
 
-const form = document.getElementById('query-form');
 const trainInput = document.getElementById('train-input');
 const dateInput = document.getElementById('date-input');
 const submitButton = document.getElementById('submit-button');
@@ -41,8 +40,7 @@ function setPhase(text) {
   showStatus(text);
 }
 
-async function runQuery(event) {
-  event.preventDefault();
+async function runQuery() {
   const parsed = parseTrainInput(trainInput.value);
   const isoDate = dateInput.value;
   if (!parsed) { setPhase('Bitte eine Zugnummer eingeben, z. B. ICE 1507 oder 1507.'); statusLine.classList.add('warn'); return; }
@@ -72,12 +70,24 @@ async function runQuery(event) {
     setPhase(`${runCountText} in ${seconds} s · ${scanInfo.groupsScanned} von ${scanInfo.groupsTotal} Abschnitten durchsucht`);
   } catch (error) {
     console.error(error);
-    setPhase(`Fehler beim Laden: ${error.message}`);
+    const networkBlocked = error instanceof TypeError;
+    setPhase(networkBlocked
+      ? 'Keine Verbindung zu Hugging Face – evtl. blockiert diese Vorschau den Zugriff. Datei in Chrome öffnen.'
+      : `Fehler beim Laden: ${error.message}`);
     statusLine.classList.add('warn');
   } finally {
     submitButton.disabled = false;
   }
 }
 
-form.addEventListener('submit', runQuery);
+// No <form>: sandboxed previews (e.g. the Claude app) block form submission silently.
+const ENTER_KEY = 'Enter';
+submitButton.addEventListener('click', runQuery);
+for (const input of [trainInput, dateInput]) {
+  input.addEventListener('keydown', (event) => { if (event.key === ENTER_KEY) runQuery(); });
+}
+window.addEventListener('unhandledrejection', (event) => {
+  setPhase(`Unerwarteter Fehler: ${event.reason?.message ?? event.reason}`);
+  statusLine.classList.add('warn');
+});
 showStatus('Bereit');

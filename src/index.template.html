@@ -41,7 +41,7 @@ button, input { font: inherit; color: inherit; }
 .shield h1 { margin: 0; font-size: 20px; font-weight: 700; }
 .shield p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
 
-form { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 12px; align-items: end;
+.query-form { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 12px; align-items: end;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 16px; margin-top: 16px; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; }
 input[type="text"], input[type="date"] { border: 2px solid var(--field-border); background: var(--field-bg); color: var(--ink);
@@ -94,7 +94,7 @@ input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 4px v
 footer { margin-top: 28px; font-size: 13px; color: var(--ink-soft); }
 footer a { color: inherit; }
 @media (max-width: 720px) {
-  form { grid-template-columns: minmax(0, 1fr); }
+  .query-form { grid-template-columns: minmax(0, 1fr); }
   .btn.primary { width: 100%; }
 }
 </style>
@@ -105,15 +105,15 @@ footer a { color: inherit; }
     <h1>Zuglauf-Viewer</h1>
     <p>Soll- und Ist-Zeiten der DB · Oktober 2026</p>
   </header>
-  <form id="query-form" novalidate>
+  <div id="query-form" class="query-form">
     <label class="field">Zugnummer
       <input id="train-input" type="text" inputmode="text" autocomplete="off" placeholder="z. B. ICE 1507" required>
     </label>
     <label class="field">Datum
       <input id="date-input" type="date" min="2026-10-01" max="2026-10-31" value="2026-10-01" required>
     </label>
-    <button id="submit-button" class="btn primary" type="submit">Zuglauf anzeigen</button>
-  </form>
+    <button id="submit-button" class="btn primary" type="button">Zuglauf anzeigen</button>
+  </div>
   <p id="status" class="status" role="status">Wird geladen …</p>
   <section id="results" aria-live="polite"></section>
   <footer>
