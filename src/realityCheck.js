@@ -20,8 +20,9 @@ function lastReachedStop(net, connections) {
 /**
  * @param journey planned journey from searchJourneys(..., MODE_PLAN, ...)
  * @param destinations Set of destination groups
+ * @param actualTransfer function (group) → minutes needed between actual arrival and actual departure
  */
-export function checkJourney(net, journey, destinations) {
+export function checkJourney(net, journey, destinations, actualTransfer = (group) => group.minTransfer) {
   const legs = [];
   let previousArrival = null; // actual arrival of the previous leg
   let breakPoint = null;
@@ -39,7 +40,7 @@ export function checkJourney(net, journey, destinations) {
       status.reached = false;
       break;
     }
-    if (previousArrival !== null && previousArrival + net.groups[boardGroup].minTransfer > actualDeparture) {
+    if (previousArrival !== null && previousArrival + actualTransfer(net.groups[boardGroup]) > actualDeparture) {
       breakPoint = { reason: BREAK_REASON.missedConnection, group: boardGroup, time: previousArrival,
         alreadyAtStation: false, legIndex: position, missedDeparture: actualDeparture };
       status.reached = false;
@@ -68,9 +69,9 @@ export function checkJourney(net, journey, destinations) {
       actualArrival: breakPoint.time, delay: breakPoint.time - plannedArrival };
   }
   // at the break station: board immediately if we never left it, otherwise allow the transfer time
-  const transfer = breakPoint.alreadyAtStation ? 0 : net.groups[breakPoint.group].minTransfer;
+  const transfer = breakPoint.alreadyAtStation ? 0 : actualTransfer(net.groups[breakPoint.group]);
   const continuations = searchJourneys(net, MODE_ACTUAL, new Map([[breakPoint.group, breakPoint.time + transfer]]), destinations,
-      CONTINUATIONS_PER_BREAK);
+    { limit: CONTINUATIONS_PER_BREAK, transfer: actualTransfer });
   return withContinuation({ journey, legs, breakPoint, continuations, plannedArrival }, 0);
 }
 

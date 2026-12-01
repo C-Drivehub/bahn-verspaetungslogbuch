@@ -2,7 +2,11 @@
 // Mode 'plan': planned times, all stops usable. Mode 'actual': actual times, canceled stops unusable.
 import { JOURNEYS_PER_SEARCH, MAX_WAIT_MIN } from './config.js';
 
+/** Upper bound of repeated searches per requested result (guards against endless loops). */
+const SEARCHES_PER_RESULT = 4;
+
 export const MODE_PLAN = 'plan';
+const defaultTransfer = (group) => group.minTransfer;
 export const MODE_ACTUAL = 'actual';
 
 export function timesFor(net, mode) {
@@ -24,12 +28,13 @@ function firstIndexAtOrAfter(order, dep, time) {
 /**
  * @param origins Map<groupIndex, readyMinute> where the traveller can board (ready = may board at or after)
  * @param destinations Set<groupIndex>
- * @param excludeRuns optional Set of run indices that may not be used
+ * @param transfer function (group) → minimum transfer minutes (default: group.minTransfer)
  * @returns journey {legs: [{run, enter, exit}], departure, arrival} or null
  */
-export function earliestArrival(net, mode, origins, destinations, excludeRuns = null) {
+export function earliestArrival(net, mode, origins, destinations, transfer = defaultTransfer) {
   const { dep, arr, order } = timesFor(net, mode);
   const groupCount = net.groups.length;
+  const transferAt = Int32Array.from(net.groups, (group) => transfer(group));
   const ready = new Float64Array(groupCount).fill(Infinity);
   const parentEnter = new Int32Array(groupCount).fill(-1);
   const parentExit = new Int32Array(groupCount).fill(-1);
@@ -52,7 +57,6 @@ export function earliestArrival(net, mode, origins, destinations, excludeRuns = 
     const c = order[k];
     if (dep[c] > bestArrival) break;
     const run = net.run[c];
-    if (excludeRuns?.has(run)) continue;
     if (boarded[run] === -1) {
       if (actual && net.depCanceled[c]) continue;
       if (ready[net.depGroup[c]] > dep[c]) continue;
@@ -69,7 +73,7 @@ export function earliestArrival(net, mode, origins, destinations, excludeRuns = 
       bestEnter = boarded[run];
       bestExit = c;
     }
-    const readyAgain = arr[c] + net.groups[group].minTransfer;
+    const readyAgain = arr[c] + transferAt[group];
     if (readyAgain < ready[group] || (readyAgain === ready[group] && legs < legsAt[group])) {
       ready[group] = readyAgain;
       legsAt[group] = legs;
@@ -97,26 +101,38 @@ export function earliestArrival(net, mode, origins, destinations, excludeRuns = 
 const journeySignature = (journey) => journey.legs.map((leg) => `${leg.run}:${leg.enter}:${leg.exit}`).join('|');
 
 /**
- * Several journeys: repeats the search, each time only allowing departures after the previous journey's departure.
+ * Several journeys: repeats the search, each time only allowing departures after the previous journey's departure,
+ * until departures lie beyond the search window. Journeys with the same arrival keep the latest departure.
  * @param origins Map<groupIndex, earliest boarding minute>
  */
-export function searchJourneys(net, mode, origins, destinations, limit = JOURNEYS_PER_SEARCH) {
-  const journeys = [];
+export function searchJourneys(net, mode, origins, destinations,
+  { limit = JOURNEYS_PER_SEARCH, windowMin = MAX_WAIT_MIN, transfer = defaultTransfer } = {}) {
+  const byArrival = new Map();
   const seen = new Set();
   const firstReady = Math.min(...origins.values());
   let notBefore = firstReady;
-  while (journeys.length < limit && notBefore <= firstReady + MAX_WAIT_MIN) {
+  let searches = 0;
+  while (notBefore <= firstReady + windowMin && searches < limit * SEARCHES_PER_RESULT) {
+    searches++;
     const shifted = new Map([...origins].map(([group, ready]) => [group, Math.max(ready, notBefore)]));
-    const journey = earliestArrival(net, mode, shifted, destinations);
-    if (!journey) break;
+    const journey = earliestArrival(net, mode, shifted, destinations, transfer);
+    if (!journey || journey.departure > firstReady + windowMin) break;
     const signature = journeySignature(journey);
     if (!seen.has(signature)) {
       seen.add(signature);
-      journeys.push(journey);
+      const known = byArrival.get(journey.arrival);
+      if (!known || journey.departure > known.departure) byArrival.set(journey.arrival, journey);
     }
     notBefore = journey.departure + 1;
   }
-  return journeys;
+  return [...byArrival.values()].sort((a, b) => a.departure - b.departure).slice(0, limit);
+}
+
+/** Keeps journeys that take at most maxExtraMin longer than the fastest one. */
+export function withinFastest(journeys, maxExtraMin) {
+  if (!journeys.length) return journeys;
+  const fastest = Math.min(...journeys.map((journey) => journey.arrival - journey.departure));
+  return journeys.filter((journey) => journey.arrival - journey.departure <= fastest + maxExtraMin);
 }
 
 /** Connections of a leg (enter … exit) along its run. */

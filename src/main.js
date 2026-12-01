@@ -4,8 +4,8 @@ import { formatIsoDate, parseTimeOfDay } from './clock.js';
 import { createBrowserStore } from './dataStore.js';
 import { findTrainRuns, parseTrainInput } from './trainRunQuery.js';
 import { loadNetwork } from './network.js';
-import { MODE_PLAN, searchJourneys } from './router.js';
-import { checkJourney } from './realityCheck.js';
+import { searchConnections } from './connectionSearch.js';
+import { loadSettings, normaliseSettings, saveSettings } from './settings.js';
 import { suggestStations } from './stationSearch.js';
 import { emptyState, runCard } from './view.js';
 import { journeyCard } from './journeyView.js';
@@ -191,13 +191,12 @@ async function runConnectionSearch() {
     connectionStatus.phase('Lade Fahrplannetz …');
     const net = await loadNetwork(store, { isoDate, minuteOfDay, origin, destination }, connectionStatus.count);
     connectionStatus.phase('Suche Verbindungen …');
-    const destinations = new Set([destination.index]);
-    const journeys = searchJourneys(net, MODE_PLAN, new Map([[origin.index, minuteOfDay]]), destinations);
-    if (!journeys.length) {
-      results.append(emptyState('Keine Verbindung gefunden. Andere Uhrzeit oder größere Bahnhöfe versuchen.'));
+    const checks = searchConnections(net, { origin, destination, minuteOfDay, settings: loadSettings() });
+    if (!checks.length) {
+      results.append(emptyState('Keine Verbindung gefunden. Andere Uhrzeit, größeres Suchfenster oder größere Bahnhöfe versuchen.'));
     }
-    for (const journey of journeys) results.append(journeyCard(net, checkJourney(net, journey, destinations)));
-    connectionStatus.phase(`${journeys.length} Verbindung${journeys.length === 1 ? '' : 'en'} in ${secondsSince(startedAt)} s · `
+    for (const check of checks) results.append(journeyCard(net, check));
+    connectionStatus.phase(`${checks.length} Verbindung${checks.length === 1 ? '' : 'en'} in ${secondsSince(startedAt)} s · `
       + `${net.tiles.length} Kacheln`);
   } catch (error) {
     console.error(error);
@@ -207,6 +206,27 @@ async function runConnectionSearch() {
   }
 }
 $('connection-button').addEventListener('click', runConnectionSearch);
+
+// ---------- settings dialog ----------
+const SETTINGS_FIELDS = {
+  'set-plan-large': ['planTransfer', 'large'], 'set-plan-medium': ['planTransfer', 'medium'],
+  'set-plan-small': ['planTransfer', 'small'], 'set-plan-other': ['planTransfer', 'other'],
+  'set-actual': ['actualTransfer'], 'set-window': ['searchWindowMin'], 'set-extra': ['maxExtraMin'],
+};
+function fillSettingsForm(settings) {
+  for (const [id, path] of Object.entries(SETTINGS_FIELDS)) $(id).value = path.reduce((value, key) => value[key], settings);
+}
+function readSettingsForm() {
+  const raw = { planTransfer: {} };
+  for (const [id, path] of Object.entries(SETTINGS_FIELDS)) {
+    if (path.length === 2) raw[path[0]][path[1]] = $(id).value; else raw[path[0]] = $(id).value;
+  }
+  return normaliseSettings(raw);
+}
+$('settings-button').addEventListener('click', () => { fillSettingsForm(loadSettings()); $('settings-dialog').showModal(); });
+$('settings-save').addEventListener('click', () => { saveSettings(readSettingsForm()); $('settings-dialog').close(); });
+$('settings-cancel').addEventListener('click', () => $('settings-dialog').close());
+$('settings-reset').addEventListener('click', () => fillSettingsForm(normaliseSettings()));
 
 // ---------- global ----------
 window.addEventListener('unhandledrejection', (event) => {

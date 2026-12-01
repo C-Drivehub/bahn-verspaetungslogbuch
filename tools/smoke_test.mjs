@@ -3,18 +3,19 @@
 import { createDiskStore } from '../test/diskStore.mjs';
 import { findTrainRuns } from '../src/trainRunQuery.js';
 import { loadNetwork } from '../src/network.js';
-import { MODE_PLAN, searchJourneys } from '../src/router.js';
-import { checkJourney } from '../src/realityCheck.js';
+import { searchConnections } from '../src/connectionSearch.js';
+import { normaliseSettings } from '../src/settings.js';
 import { formatMinuteOfDay } from '../src/clock.js';
 
 const DATA_DIR = process.argv[2] ?? 'dist/data';
 const counter = { bytes: 0 };
 const store = createDiskStore(DATA_DIR, counter);
 const index = await store.loadIndex();
-const date = process.argv[3] ?? index.days[Math.floor(index.days.length / 2)];
+const defaultDate = process.argv[3] ?? index.days[Math.floor(index.days.length / 2)];
+const date = defaultDate;
 const KB = 1024;
 const log = (...parts) => console.log('[smoke]', ...parts);
-const ROUTES = [['Chemnitz Hbf', 'München Hbf', 7 * 60], ['Leipzig Hbf', 'Hamburg Hbf', 9 * 60], ['Borna (b Leipzig)', 'Freiburg (Breisgau) Hbf', 6 * 60]];
+const ROUTES = [['Chemnitz Süd', 'Leipzig Hbf', 8 * 60, '2026-11-30'], ['Chemnitz Hbf', 'München Hbf', 7 * 60], ['Leipzig Hbf', 'Hamburg Hbf', 9 * 60], ['Borna (b Leipzig)', 'Freiburg (Breisgau) Hbf', 6 * 60]];
 const TRAINS = ['701', '1507'];
 
 log(`data ${index.version}: ${index.days.length} days (${index.days[0]} .. ${index.days.at(-1)}), `
@@ -30,17 +31,17 @@ for (const train of TRAINS) {
     + `last arr delay ${r.stops.at(-1)?.arrivalDelay})`).join('; ') || 'none'} | ${(counter.bytes / KB).toFixed(0)} KB, ${(performance.now() - started).toFixed(0)} ms`);
 }
 
-for (const [from, to, minute] of ROUTES) {
+for (const [from, to, minute, routeDate] of ROUTES) {
+  const date = routeDate ?? defaultDate;
   const origin = groups.find((g) => g.name === from);
   const destination = groups.find((g) => g.name === to);
   if (!origin || !destination) { log(`route ${from} → ${to}: station not found`); continue; }
   counter.bytes = 0;
   const started = performance.now();
+  if (!index.days.includes(date)) { log(`route ${from} → ${to}: ${date} not in data`); continue; }
   const net = await loadNetwork(store, { isoDate: date, minuteOfDay: minute, origin, destination });
   const loaded = performance.now();
-  const destinations = new Set([destination.index]);
-  const journeys = searchJourneys(net, MODE_PLAN, new Map([[origin.index, minute]]), destinations);
-  const checks = journeys.map((journey) => checkJourney(net, journey, destinations));
+  const checks = searchConnections(net, { origin, destination, minuteOfDay: minute, settings: normaliseSettings() });
   log(`route ${from} → ${to} ${date} ${formatMinuteOfDay(minute)}: ${net.tiles.length} tiles, ${net.count} connections, `
     + `${(counter.bytes / KB).toFixed(0)} KB, load ${(loaded - started).toFixed(0)} ms, search+check ${(performance.now() - loaded).toFixed(0)} ms`);
   for (const check of checks) {

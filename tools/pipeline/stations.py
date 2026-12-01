@@ -51,7 +51,7 @@ def build_station_table(data_stations: list[tuple[str, str]]):
         index = len(groups)
         groups.append({"name": station["name"], "lat": location.get("latitude"), "lon": location.get("longitude"),
                        "minTransfer": min_transfer(station.get("category")), "weight": station.get("weight") or 0,
-                       "db": True})
+                       "category": station.get("category"), "db": True})
         for eva in [station["id"], *station.get("additionalIds", [])]:
             group_by_eva[normalise_eva(eva)] = index
         group_by_name.setdefault(normalise_name(station["name"]), index)
@@ -66,7 +66,7 @@ def build_station_table(data_stations: list[tuple[str, str]]):
         else:
             group, how = len(groups), "own"
             groups.append({"name": name or key, "lat": None, "lon": None,
-                           "minTransfer": config.DEFAULT_MIN_TRANSFER, "weight": 0, "db": False})
+                           "minTransfer": config.DEFAULT_MIN_TRANSFER, "weight": 0, "category": None, "db": False})
             group_by_name.setdefault(normalise_name(name), group)
         matched_by[how] += 1
         group_by_eva.setdefault(key, group)
@@ -90,9 +90,9 @@ def stations_json(groups: list[dict], stations: list[tuple[str, str, int]]) -> d
     def rounded(value):
         return None if value is None else round(value, COORDINATE_DECIMALS)
     return {
-        "groupColumns": ["name", "lat", "lon", "minTransfer", "tile", "weight"],
-        "groups": [[g["name"], rounded(g["lat"]), rounded(g["lon"]), g["minTransfer"], g["tile"], round(g["weight"])]
-                   for g in groups],
+        "groupColumns": ["name", "lat", "lon", "minTransfer", "tile", "weight", "category"],
+        "groups": [[g["name"], rounded(g["lat"]), rounded(g["lon"]), g["minTransfer"], g["tile"], round(g["weight"]),
+                    g["category"]] for g in groups],
         "stationColumns": ["eva", "name", "group"],
         "stations": [list(s) for s in stations],
     }

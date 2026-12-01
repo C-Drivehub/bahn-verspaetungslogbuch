@@ -10,7 +10,9 @@ import { createDiskStore } from './diskStore.mjs';
 import { findTrainRuns, parseTrainInput, trainBucket } from '../src/trainRunQuery.js';
 import { shiftIsoDate, toClock, clockText, parseTimeOfDay } from '../src/clock.js';
 import { corridorTiles, loadNetwork } from '../src/network.js';
-import { MODE_PLAN, searchJourneys } from '../src/router.js';
+import { MODE_PLAN, searchJourneys, withinFastest } from '../src/router.js';
+import { searchConnections } from '../src/connectionSearch.js';
+import { DEFAULT_SETTINGS, normaliseSettings, planTransferFn } from '../src/settings.js';
 import { BREAK_REASON, checkJourney } from '../src/realityCheck.js';
 import { suggestStations } from '../src/stationSearch.js';
 
@@ -30,7 +32,8 @@ async function search(from, to, isoDate, time) {
   const destination = await groupByName(to);
   const minuteOfDay = parseTimeOfDay(time);
   const net = await loadNetwork(store, { isoDate, minuteOfDay, origin, destination });
-  const journeys = searchJourneys(net, MODE_PLAN, new Map([[origin.index, minuteOfDay]]), new Set([destination.index]));
+  const journeys = searchJourneys(net, MODE_PLAN, new Map([[origin.index, minuteOfDay]]), new Set([destination.index]),
+    { transfer: planTransferFn(normaliseSettings()) });
   return { net, journeys, destinations: new Set([destination.index]) };
 }
 
@@ -118,4 +121,29 @@ test('raw data: delay without break (03.11.) and train ending early (04.11.)', a
   assert.equal(r4.breakPoint.reason, BREAK_REASON.endedEarly);
   assert.equal(fourth.net.groups[r4.breakPoint.group].name, 'Nürnberg Hbf');
   assert.equal(r4.actualArrival, null);
+});
+
+test('settings: defaults, clamping, transfer by station category', () => {
+  const settings = normaliseSettings({ planTransfer: { large: '9', medium: -3 }, actualTransfer: 999 });
+  assert.equal(settings.planTransfer.large, 9);
+  assert.equal(settings.planTransfer.medium, DEFAULT_SETTINGS.planTransfer.medium);
+  assert.equal(settings.actualTransfer, 30);
+  const transfer = planTransferFn(settings);
+  assert.equal(transfer({ category: 1 }), 9);
+  assert.equal(transfer({ category: 6 }), DEFAULT_SETTINGS.planTransfer.other);
+});
+
+test('withinFastest keeps journeys up to X minutes longer than the fastest', () => {
+  const journeys = [{ departure: 0, arrival: 100 }, { departure: 10, arrival: 170 }, { departure: 20, arrival: 190 }];
+  assert.deepEqual(withinFastest(journeys, 60).map((j) => j.departure), [0, 10]);
+});
+
+test('searchConnections: tight planned transfer is offered, its miss detected', async () => {
+  const origin = await groupByName('Chemnitz Hbf');
+  const destination = await groupByName('München Hbf');
+  const net = await loadNetwork(store, { isoDate: '2026-10-14', minuteOfDay: 660, origin, destination });
+  const checks = searchConnections(net, { origin, destination, minuteOfDay: 660, settings: normaliseSettings() });
+  assert.ok(checks.length >= 1);
+  assert.equal(checks[0].journey.arrival, 15 * 60 + 45);
+  assert.ok(checks[0].breakPoint);
 });

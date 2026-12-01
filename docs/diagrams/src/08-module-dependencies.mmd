@@ -9,10 +9,12 @@ flowchart TB
     journeyView["journeyView"]
   end
   subgraph L1["domain"]
+    connectionSearch["connectionSearch"]
     trainRunQuery["trainRunQuery"]
     router["router"]
     realityCheck["realityCheck"]
     stationSearch["stationSearch"]
+    settings["settings"]
     clock["clock"]
   end
   subgraph L2["data access"]
@@ -24,6 +26,9 @@ flowchart TB
     hyparquet["hyparquet"]
     hyparquet_compressors["hyparquet-compressors"]
   end
+  connectionSearch -- "3" --> router
+  connectionSearch -- "1" --> realityCheck
+  connectionSearch -- "2" --> settings
   dataStore -- "1" --> hyparquet
   journeyView -- "1" --> clock
   journeyView -- "2" --> realityCheck
@@ -32,8 +37,8 @@ flowchart TB
   main -- "1" --> dataStore
   main -- "2" --> trainRunQuery
   main -- "1" --> network
-  main -- "2" --> router
-  main -- "1" --> realityCheck
+  main -- "1" --> connectionSearch
+  main -- "3" --> settings
   main -- "1" --> stationSearch
   main -- "2" --> view
   main -- "1" --> journeyView

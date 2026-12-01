@@ -24,6 +24,7 @@ export function expandStations(raw) {
     minTransfer: row[groupIndex.minTransfer],
     tile: row[groupIndex.tile],
     weight: row[groupIndex.weight] ?? 0,
+    category: groupIndex.category === undefined ? null : row[groupIndex.category],
     aliases: [],
   }));
   const stations = raw.stations.map((row) => ({

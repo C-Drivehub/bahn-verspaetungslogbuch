@@ -18,10 +18,16 @@ flowchart LR
     rc["realityCheck.js<br/>in: planned journey → out: break point, continuations, delay"]:::key
     search["stationSearch.js<br/>in: text → out: station suggestions"]
     views["view.js / journeyView.js<br/>in: runs, checks → out: cards"]
-    main["main.js<br/>tabs, inputs, status"]
-    main --> trq & net & search
+    main["main.js<br/>tabs, inputs, status, settings dialog"]
+    settings["settings.js<br/>in: dialog → out: transfer times, window, max extra (localStorage)"]
+    cs["connectionSearch.js<br/>in: net, from, to, time, settings → out: checked journeys"]:::key
+    main --> trq & net & search & settings
     trq & net --> store
-    net --> router --> rc --> views
+    main --> cs
+    settings --> cs
+    cs --> router
+    cs --> rc
+    router --> rc --> views
     trq --> views
   end
   site[("data/ on GitHub Pages")]:::store

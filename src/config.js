@@ -61,6 +61,8 @@ export const CORRIDOR_SHARE_OF_DISTANCE = 0.2;
 export const KM_PER_DEGREE_LAT = 111.2;
 /** Number of connections offered per search and alternative continuations after a broken connection. */
 export const JOURNEYS_PER_SEARCH = 5;
+/** Upper limit of journeys collected in the search window (before the fastest+X filter). */
+export const MAX_JOURNEYS_SHOWN = 12;
 export const CONTINUATIONS_PER_BREAK = 3;
 /** Do not offer journeys departing later than this after the requested time. */
 export const MAX_WAIT_MIN = 6 * MINUTES_PER_HOUR;

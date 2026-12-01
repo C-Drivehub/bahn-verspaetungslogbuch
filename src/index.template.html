@@ -42,6 +42,19 @@ button, input { font: inherit; color: inherit; }
 
 .shield { background: var(--primary); color: var(--primary-ink); border-radius: var(--radius-panel);
   border-bottom: 6px solid var(--accent); padding: 18px 20px; }
+.shield { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.icon-button { background: transparent; border: 2px solid currentColor; color: var(--primary-ink); border-radius: 999px;
+  width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; flex: none; }
+dialog.settings { border: 0; border-radius: var(--radius-panel); padding: 20px; max-width: 560px; width: calc(100% - 32px);
+  background: var(--surface); color: var(--ink); }
+dialog.settings::backdrop { background: rgba(10,16,24,.55); }
+dialog.settings h2 { margin: 0; font-size: 20px; }
+dialog.settings h3 { margin: 16px 0 8px; font-size: 15px; }
+.hint-text { margin: 4px 0 0; font-size: 13px; color: var(--ink-soft); }
+.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; }
+input[type="number"] { border: 2px solid var(--field-border); background: var(--field-bg); color: var(--ink);
+  border-radius: var(--radius-row); padding: 9px 12px; font-size: 16px; font-weight: 500; min-height: 44px; }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .shield h1 { margin: 0; font-size: 20px; font-weight: 700; }
 .shield p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
 
@@ -146,9 +159,36 @@ footer a { color: inherit; }
 <body>
 <main class="wrap">
   <header class="shield">
-    <h1>Bahn-Verspätungslogbuch</h1>
-    <p id="data-range">Soll- und Ist-Zeiten der DB</p>
+    <div>
+      <h1>Bahn-Verspätungslogbuch</h1>
+      <p id="data-range">Soll- und Ist-Zeiten der DB</p>
+    </div>
+    <button id="settings-button" class="icon-button" type="button" aria-label="Einstellungen" title="Einstellungen">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+    </button>
   </header>
+  <dialog id="settings-dialog" class="settings">
+    <h2>Einstellungen</h2>
+    <p class="hint-text">Werden nur auf diesem Gerät gespeichert.</p>
+    <h3>Umstiegszeit für geplante Verbindungen (min)</h3>
+    <div class="settings-grid">
+      <label class="field">Großer Knoten<input id="set-plan-large" type="number" min="0" max="30" inputmode="numeric"></label>
+      <label class="field">Mittlerer Bahnhof<input id="set-plan-medium" type="number" min="0" max="30" inputmode="numeric"></label>
+      <label class="field">Kleiner Bahnhof<input id="set-plan-small" type="number" min="0" max="30" inputmode="numeric"></label>
+      <label class="field">Haltepunkt / sonst<input id="set-plan-other" type="number" min="0" max="30" inputmode="numeric"></label>
+    </div>
+    <h3>Ist-Prüfung und Ergebnisse</h3>
+    <div class="settings-grid">
+      <label class="field">Anschluss erreicht ab (min zwischen Ist-Ankunft und Ist-Abfahrt)<input id="set-actual" type="number" min="0" max="30" inputmode="numeric"></label>
+      <label class="field">Suchfenster nach Startzeit (min)<input id="set-window" type="number" min="0" max="720" inputmode="numeric"></label>
+      <label class="field">Höchstens länger als die schnellste Verbindung (min)<input id="set-extra" type="number" min="0" max="360" inputmode="numeric"></label>
+    </div>
+    <div class="dialog-actions">
+      <button id="settings-reset" class="btn" type="button">Standard</button>
+      <button id="settings-cancel" class="btn" type="button">Abbrechen</button>
+      <button id="settings-save" class="btn primary" type="button">Speichern</button>
+    </div>
+  </dialog>
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-btn-connection" data-tab="connection" aria-selected="true">Verbindung</button>
     <button class="tab" role="tab" id="tab-btn-train" data-tab="train" aria-selected="false">Zuglauf</button>
@@ -198,7 +238,7 @@ footer a { color: inherit; }
     <a href="https://huggingface.co/datasets/piebro/deutsche-bahn-data">piebro/deutsche-bahn-data</a>, CC BY 4.0;
     aufbereitet (Tagesdateien, Verbindungsnetz). Bahnhöfe: DB InfraGO (CC BY 4.0) über
     <a href="https://github.com/public-transport/db-stations">db-stations</a>.
-    Umstiegszeiten sind Annahmen (4–8 min je nach Bahnhofsgröße). Ohne Gewähr.
+    Umstiegszeiten sind Annahmen und in den Einstellungen änderbar. Ohne Gewähr.
   </footer>
 </main>
 <script type="module">
