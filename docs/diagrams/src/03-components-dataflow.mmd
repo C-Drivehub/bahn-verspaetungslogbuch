@@ -27,7 +27,10 @@ flowchart LR
     settings --> cs
     cs --> router
     cs --> rc
+    claim["claim.js<br/>in: checked journey + profile (localStorage) → out: rows for the copy aid; IBAN check"]
     router --> rc --> views
+    views -- "Antrag vorbereiten" --> claim
+    settings -. "profile fields in the same dialog" .- claim
     trq --> views
   end
   site[("data/ on GitHub Pages")]:::store

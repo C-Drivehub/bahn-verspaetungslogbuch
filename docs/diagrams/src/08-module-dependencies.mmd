@@ -15,6 +15,7 @@ flowchart TB
     realityCheck["realityCheck"]
     stationSearch["stationSearch"]
     settings["settings"]
+    claim["claim"]
     clock["clock"]
   end
   subgraph L2["data access"]
@@ -26,6 +27,7 @@ flowchart TB
     hyparquet["hyparquet"]
     hyparquet_compressors["hyparquet-compressors"]
   end
+  claim -- "3" --> clock
   connectionSearch -- "3" --> router
   connectionSearch -- "1" --> realityCheck
   connectionSearch -- "2" --> settings
@@ -39,6 +41,7 @@ flowchart TB
   main -- "1" --> network
   main -- "1" --> connectionSearch
   main -- "3" --> settings
+  main -- "6" --> claim
   main -- "1" --> stationSearch
   main -- "2" --> view
   main -- "1" --> journeyView

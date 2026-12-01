@@ -6,6 +6,7 @@ import { findTrainRuns, parseTrainInput } from './trainRunQuery.js';
 import { loadNetwork } from './network.js';
 import { searchConnections } from './connectionSearch.js';
 import { loadSettings, normaliseSettings, saveSettings } from './settings.js';
+import { PROFILE_FIELDS, claimRows, loadProfile, profileWarnings, rowsAsText, saveProfile } from './claim.js';
 import { suggestStations } from './stationSearch.js';
 import { emptyState, runCard } from './view.js';
 import { journeyCard } from './journeyView.js';
@@ -195,7 +196,7 @@ async function runConnectionSearch() {
     if (!checks.length) {
       results.append(emptyState('Keine Verbindung gefunden. Andere Uhrzeit, größeres Suchfenster oder größere Bahnhöfe versuchen.'));
     }
-    for (const check of checks) results.append(journeyCard(net, check));
+    for (const check of checks) results.append(journeyCard(net, check, { onClaim: (current) => openClaim(net, current, isoDate) }));
     connectionStatus.phase(`${checks.length} Verbindung${checks.length === 1 ? '' : 'en'} in ${secondsSince(startedAt)} s · `
       + `${net.tiles.length} Kacheln`);
   } catch (error) {
@@ -223,10 +224,71 @@ function readSettingsForm() {
   }
   return normaliseSettings(raw);
 }
-$('settings-button').addEventListener('click', () => { fillSettingsForm(loadSettings()); $('settings-dialog').showModal(); });
-$('settings-save').addEventListener('click', () => { saveSettings(readSettingsForm()); $('settings-dialog').close(); });
+const profileInput = (field) => $(`profile-${field}`);
+function readProfileForm() {
+  return Object.fromEntries(PROFILE_FIELDS.map((field) => [field, profileInput(field).value.trim()]));
+}
+function showProfileWarnings() {
+  $('profile-warnings').textContent = profileWarnings(readProfileForm()).join(' ');
+}
+for (const field of PROFILE_FIELDS) profileInput(field).addEventListener('input', showProfileWarnings);
+$('settings-button').addEventListener('click', () => {
+  fillSettingsForm(loadSettings());
+  const profile = loadProfile();
+  for (const field of PROFILE_FIELDS) profileInput(field).value = profile[field];
+  showProfileWarnings();
+  $('settings-dialog').showModal();
+});
+$('settings-save').addEventListener('click', () => {
+  saveSettings(readSettingsForm());
+  saveProfile(readProfileForm());
+  $('settings-dialog').close();
+});
 $('settings-cancel').addEventListener('click', () => $('settings-dialog').close());
 $('settings-reset').addEventListener('click', () => fillSettingsForm(normaliseSettings()));
+
+// ---------- claim copy aid ----------
+const COPY_FEEDBACK_MS = 1200;
+async function copyText(text, button) {
+  try {
+    await navigator.clipboard.writeText(text);
+    const label = button.textContent;
+    button.textContent = 'Kopiert ✓';
+    setTimeout(() => { button.textContent = label; }, COPY_FEEDBACK_MS);
+  } catch {
+    button.textContent = 'Kopieren nicht möglich';
+  }
+}
+let claimText = '';
+function openClaim(net, check, isoDate) {
+  const profile = loadProfile();
+  const rows = claimRows(net, check, { isoDate, profile });
+  claimText = rowsAsText(rows);
+  const missing = PROFILE_FIELDS.some((field) => !profile[field]);
+  $('claim-warnings').textContent = [
+    missing ? 'Persönliche Daten unvollständig – bitte im Einstellungs-Rädchen ergänzen.' : '',
+    ...profileWarnings(profile),
+  ].filter(Boolean).join(' ');
+  const list = $('claim-rows');
+  list.replaceChildren();
+  for (const row of rows) {
+    const label = document.createElement('dt');
+    label.textContent = row.label;
+    const value = document.createElement('dd');
+    value.textContent = row.value || 'fehlt';
+    if (!row.value) value.classList.add('missing');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn copy-button';
+    button.textContent = 'Kopieren';
+    button.disabled = !row.value;
+    button.addEventListener('click', () => copyText(row.value, button));
+    list.append(label, value, button);
+  }
+  $('claim-dialog').showModal();
+}
+$('claim-copy-all').addEventListener('click', (event) => copyText(claimText, event.currentTarget));
+$('claim-close').addEventListener('click', () => $('claim-dialog').close());
 
 // ---------- global ----------
 window.addEventListener('unhandledrejection', (event) => {

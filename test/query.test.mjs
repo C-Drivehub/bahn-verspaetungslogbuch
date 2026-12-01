@@ -12,6 +12,7 @@ import { shiftIsoDate, toClock, clockText, parseTimeOfDay } from '../src/clock.j
 import { corridorTiles, loadNetwork } from '../src/network.js';
 import { MODE_PLAN, searchJourneys, withinFastest } from '../src/router.js';
 import { searchConnections } from '../src/connectionSearch.js';
+import { claimRows, formatIban, isValidBahncard, isValidIban } from '../src/claim.js';
 import { DEFAULT_SETTINGS, normaliseSettings, planTransferFn } from '../src/settings.js';
 import { BREAK_REASON, checkJourney } from '../src/realityCheck.js';
 import { suggestStations } from '../src/stationSearch.js';
@@ -146,4 +147,24 @@ test('searchConnections: tight planned transfer is offered, its miss detected', 
   assert.ok(checks.length >= 1);
   assert.equal(checks[0].journey.arrival, 15 * 60 + 45);
   assert.ok(checks[0].breakPoint);
+});
+
+test('claim copy aid: IBAN check and rows', async () => {
+  assert.equal(isValidIban('DE89 3704 0044 0532 0130 00'), true);
+  assert.equal(isValidIban('DE89 3704 0044 0532 0130 01'), false);
+  assert.equal(formatIban('de89370400440532013000'), 'DE89 3704 0044 0532 0130 00');
+  assert.equal(isValidBahncard('7081 4110 1234 5678'), true);
+  const origin = await groupByName('Chemnitz Hbf');
+  const destination = await groupByName('München Hbf');
+  const net = await loadNetwork(store, { isoDate: '2026-10-14', minuteOfDay: 660, origin, destination });
+  const [check] = searchConnections(net, { origin, destination, minuteOfDay: 660, settings: normaliseSettings() });
+  const rows = Object.fromEntries(claimRows(net, check, { isoDate: '2026-10-14',
+    profile: { firstName: 'Max', lastName: 'Muster', birthDate: '1986-01-02', bahncardNumber: '7081 4110 1234 5678', iban: 'DE89370400440532013000' } })
+    .map((row) => [row.label, row.value]));
+  assert.equal(rows['Reisedatum'], '14.10.2026');
+  assert.equal(rows['Geplante Ankunft'], '15:45');
+  assert.equal(rows['Geburtsdatum'], '02.01.1986');
+  assert.equal(rows['Kontoinhaber'], 'Max Muster');
+  assert.match(rows['Ereignis'], /Anschluss in Leipzig Hbf verpasst/);
+  assert.ok(Number.parseInt(rows['Verspätung am Ziel'], 10) >= 60);
 });

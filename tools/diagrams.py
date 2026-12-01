@@ -39,7 +39,7 @@ THEME = {
 
 LAYERS = {
     "ui": ["main", "view", "journeyView"],
-    "domain": ["connectionSearch", "trainRunQuery", "router", "realityCheck", "stationSearch", "settings", "clock"],
+    "domain": ["connectionSearch", "trainRunQuery", "router", "realityCheck", "stationSearch", "settings", "claim", "clock"],
     "data access": ["dataStore", "parquetColumns", "network"],
 }
 

@@ -46,7 +46,7 @@ button, input { font: inherit; color: inherit; }
 .icon-button { background: transparent; border: 2px solid currentColor; color: var(--primary-ink); border-radius: 999px;
   width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; flex: none; }
 dialog.settings { border: 0; border-radius: var(--radius-panel); padding: 20px; max-width: 560px; width: calc(100% - 32px);
-  background: var(--surface); color: var(--ink); }
+  background: var(--surface); color: var(--ink); max-height: calc(100dvh - 32px); overflow: auto; }
 dialog.settings::backdrop { background: rgba(10,16,24,.55); }
 dialog.settings h2 { margin: 0; font-size: 20px; }
 dialog.settings h3 { margin: 16px 0 8px; font-size: 15px; }
@@ -54,6 +54,13 @@ dialog.settings h3 { margin: 16px 0 8px; font-size: 15px; }
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; }
 input[type="number"] { border: 2px solid var(--field-border); background: var(--field-bg); color: var(--ink);
   border-radius: var(--radius-row); padding: 9px 12px; font-size: 16px; font-weight: 500; min-height: 44px; }
+.settings-grid .wide { grid-column: 1 / -1; }
+.claim-button { margin-top: 12px; width: 100%; font-weight: 700; border-color: var(--accent); }
+.claim-rows { margin: 12px 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; }
+.claim-rows dt { grid-column: 1 / -1; font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
+.claim-rows dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.claim-rows dd.missing { color: var(--accent); font-weight: 500; }
+.copy-button { min-height: 36px; padding: 4px 10px; font-size: 13px; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .shield h1 { margin: 0; font-size: 20px; font-weight: 700; }
 .shield p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
@@ -183,10 +190,29 @@ footer a { color: inherit; }
       <label class="field">Suchfenster nach Startzeit (min)<input id="set-window" type="number" min="0" max="720" inputmode="numeric"></label>
       <label class="field">Höchstens länger als die schnellste Verbindung (min)<input id="set-extra" type="number" min="0" max="360" inputmode="numeric"></label>
     </div>
+    <h3>Meine Daten für Erstattungen</h3>
+    <div class="settings-grid">
+      <label class="field">Vorname<input id="profile-firstName" type="text" autocomplete="given-name"></label>
+      <label class="field">Nachname<input id="profile-lastName" type="text" autocomplete="family-name"></label>
+      <label class="field">Geburtsdatum<input id="profile-birthDate" type="date" autocomplete="bday"></label>
+      <label class="field">BahnCard-Nummer<input id="profile-bahncardNumber" type="text" inputmode="numeric" autocomplete="off" placeholder="16 Ziffern"></label>
+      <label class="field wide">Erstattungskonto (IBAN)<input id="profile-iban" type="text" autocomplete="off" placeholder="DE00 0000 0000 0000 0000 00"></label>
+    </div>
+    <p id="profile-warnings" class="status warn"></p>
     <div class="dialog-actions">
       <button id="settings-reset" class="btn" type="button">Standard</button>
       <button id="settings-cancel" class="btn" type="button">Abbrechen</button>
       <button id="settings-save" class="btn primary" type="button">Speichern</button>
+    </div>
+  </dialog>
+  <dialog id="claim-dialog" class="settings">
+    <h2>Antrag vorbereiten</h2>
+    <p class="hint-text">Werte einzeln oder alle kopieren und ins Fahrgastrechte-Formular der DB einfügen.</p>
+    <p id="claim-warnings" class="status warn"></p>
+    <dl id="claim-rows" class="claim-rows"></dl>
+    <div class="dialog-actions">
+      <button id="claim-copy-all" class="btn" type="button">Alles kopieren</button>
+      <button id="claim-close" class="btn primary" type="button">Schließen</button>
     </div>
   </dialog>
   <nav class="tabs" role="tablist">

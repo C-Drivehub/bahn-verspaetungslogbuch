@@ -94,7 +94,7 @@ function continuationSection(net, result, onChoose) {
 }
 
 /** Card for one planned journey including the reality check. Re-renders itself when a continuation is chosen. */
-export function journeyCard(net, check) {
+export function journeyCard(net, check, { onClaim = null } = {}) {
   const card = element('article', 'journey');
   const render = (result) => {
     card.replaceChildren();
@@ -128,6 +128,12 @@ export function journeyCard(net, check) {
       details.open = true;
     }
     card.append(details);
+    if (onClaim) {
+      const claimButton = element('button', 'btn claim-button', 'Antrag vorbereiten');
+      claimButton.type = 'button';
+      claimButton.addEventListener('click', () => onClaim(result));
+      card.append(claimButton);
+    }
   };
   render(check);
   return card;
