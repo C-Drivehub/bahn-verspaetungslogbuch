@@ -4,6 +4,10 @@ title: "Containers and deployment"
 flowchart TB
   subgraph device["Phone / desktop browser"]
     page["index.html<br/>single file: UI + bundled JS<br/>(hyparquet, Manrope embedded)"]:::system
+    sw["sw.js service worker<br/>offline app shell cache"]
+    manifest["manifest.webmanifest + icons<br/>installable PWA"]
+    page -- "registers" --> sw
+    page -. "links" .-> manifest
   end
   subgraph github["GitHub: C-Drivehub/bahn-verspaetungslogbuch"]
     repo["Repository<br/>src/, tools/, docs/"]
@@ -13,7 +17,7 @@ flowchart TB
     api["Tree API<br/>file sizes (JSON)"]
     parquet[("monthly_processed_data/<br/>data-2026-10.parquet ~369 MB")]:::store
   end
-  repo --> action -- "dist/index.html" --> page
+  repo --> action -- "dist/ (page, sw, manifest, icons)" --> page
   page -- "GET listing" --> api
   page -- "Range: bytes=..." --> parquet
   classDef system fill:#f28a3c,color:#fff,stroke:#c46a24

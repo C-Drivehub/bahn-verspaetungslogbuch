@@ -91,3 +91,9 @@ window.addEventListener('unhandledrejection', (event) => {
   statusLine.classList.add('warn');
 });
 showStatus('Bereit');
+
+// Offline app shell (only when served over http(s), e.g. GitHub Pages – not in file previews)
+const SERVICE_WORKER_URL = 'sw.js';
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register(SERVICE_WORKER_URL).catch((error) => console.warn('Service worker:', error));
+}

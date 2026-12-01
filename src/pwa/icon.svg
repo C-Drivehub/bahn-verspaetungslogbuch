@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- App icon: train front on green, orange clock badge (delay) -->
+  <rect width="512" height="512" rx="0" fill="#2f9a68"/>
+  <g transform="translate(256 250)">
+    <rect x="-112" y="-150" width="224" height="250" rx="56" fill="#ffffff"/>
+    <rect x="-84" y="-118" width="168" height="92" rx="18" fill="#1b2e24"/>
+    <circle cx="-58" cy="40" r="20" fill="#2f9a68"/>
+    <circle cx="58" cy="40" r="20" fill="#2f9a68"/>
+    <path d="M-70 100 L-110 160 M70 100 L110 160" stroke="#ffffff" stroke-width="22" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(372 368)">
+    <circle r="78" fill="#f28a3c" stroke="#2f9a68" stroke-width="14"/>
+    <path d="M0 -44 V0 L32 22" fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

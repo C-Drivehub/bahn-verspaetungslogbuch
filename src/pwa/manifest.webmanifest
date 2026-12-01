@@ -1,0 +1,16 @@
+{
+  "name": "Zuglauf-Viewer – Bahn-Verspätungslogbuch",
+  "short_name": "Zuglauf",
+  "description": "Soll- und Ist-Zeiten von DB-Zügen nachschlagen",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4faf6",
+  "theme_color": "#2f9a68",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
