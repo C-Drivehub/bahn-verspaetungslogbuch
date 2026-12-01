@@ -195,7 +195,9 @@ def write_index(con, out_dir: Path, first: date, last: date, monthly: list[str],
     days = [row[0] for row in con.execute("SELECT DISTINCT day FROM runs ORDER BY day").fetchall()]
     tiles = sorted({p.stem.removeprefix("t_") for p in (out_dir / "net").glob("*/t_*.parquet")})
     total = sum(p.stat().st_size for p in out_dir.rglob("*.parquet"))
-    content = {"days": days, "tiles": tiles, "monthly": monthly, "rawDays": raw_days}
+    # the version keys the browser cache: it must change with the content and with the file format
+    content = {"format": config.FORMAT_VERSION, "days": days, "tiles": tiles, "monthly": monthly,
+               "rawDays": raw_days, "bytes": total}
     index = {
         "formatVersion": config.FORMAT_VERSION,
         "version": hashlib.sha256(json.dumps(content).encode()).hexdigest()[:12]
