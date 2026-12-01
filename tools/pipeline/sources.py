@@ -1,7 +1,9 @@
 """Source data: monthly processed files (completed months) and raw IRIS responses (recent days).
 Everything is downloaded into a cache directory that GitHub Actions keeps between runs."""
 import json
+import os
 import shutil
+from concurrent.futures import ProcessPoolExecutor
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -126,8 +128,13 @@ def build_raw_stops(raw_days: list[date], cache_dir: Path) -> tuple[str | None, 
     if not raw_days:
         return None, []
     eva_names = json.loads(config.EVA_NAMES_FILE.read_text())
-    wanted = [raw_days[0] - timedelta(days=1), *raw_days, raw_days[-1] + timedelta(days=1)]
-    parsed = [d for d in wanted if d <= berlin_today() and parse_raw_day(d, cache_dir, eva_names)]
+    wanted = [d for d in [raw_days[0] - timedelta(days=1), *raw_days, raw_days[-1] + timedelta(days=1)]
+              if d <= berlin_today()]
+    # raw days are independent: parse them in parallel (XML parsing is CPU bound)
+    workers = max(1, min(len(wanted), os.cpu_count() or 1))
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(parse_raw_day, wanted, [cache_dir] * len(wanted), [eva_names] * len(wanted)))
+    parsed = [day for day, ok in zip(wanted, results) if ok]
     keep = {d.isoformat() for d in wanted}
     for stale in (cache_dir / "raw_parsed").glob("*"):
         if stale.name not in keep:
