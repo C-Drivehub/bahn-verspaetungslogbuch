@@ -3,22 +3,25 @@ title: "Containers and deployment"
 ---
 flowchart TB
   subgraph device["Phone / desktop browser"]
-    page["index.html<br/>single file: UI + bundled JS<br/>(hyparquet, Manrope embedded)"]:::system
-    sw["sw.js service worker<br/>offline app shell cache"]
-    manifest["manifest.webmanifest + icons<br/>installable PWA"]
+    page["index.html<br/>UI + bundled JS (hyparquet, Manrope embedded)"]:::system
+    sw["sw.js service worker<br/>offline app shell"]
+    datacache[("Cache Storage<br/>downloaded day files")]:::store
     page -- "registers" --> sw
-    page -. "links" .-> manifest
+    page -- "stores / reuses" --> datacache
   end
   subgraph github["GitHub: C-Drivehub/bahn-verspaetungslogbuch"]
     repo["Repository<br/>src/, tools/, docs/"]
-    action["GitHub Actions<br/>build + Pages deploy"]
+    action["GitHub Actions pages.yml<br/>build app + day files, deploy"]
+    acache[("Actions cache<br/>day files per source months")]:::store
+    site[("GitHub Pages<br/>app + data/index.json + data/days/*.parquet")]:::store
   end
-  subgraph hf["Hugging Face (CDN)"]
-    api["Tree API<br/>file sizes (JSON)"]
-    parquet[("monthly_processed_data/<br/>data-2026-10.parquet ~369 MB")]:::store
+  subgraph hf["Hugging Face"]
+    parquet[("monthly_processed_data/<br/>data-YYYY-MM.parquet")]:::store
   end
-  repo --> action -- "dist/ (page, sw, manifest, icons)" --> page
-  page -- "GET listing" --> api
-  page -- "Range: bytes=..." --> parquet
+  repo --> action
+  action -- "download last 3 months" --> parquet
+  action <--> acache
+  action -- "deploy" --> site
+  site -- "index.json, one day file per date" --> page
   classDef system fill:#f28a3c,color:#fff,stroke:#c46a24
   classDef store fill:#2f9a68,color:#fff,stroke:#1d6b47

@@ -45,6 +45,7 @@ def main(path_ts, path_str):
     for day in range(1, 32):
         for n in range(NOISE_TRAINS):
             rows += ride("RE", 3000 + n, day, 6 + n % 14, [random.randint(0, 9) for _ in STATIONS])
+        rows += ride("NJ", 470, day, 23, [0, 0, 0, 0, 10, 15])  # night train, crosses midnight
         rows += ride("ICE", 1507, day, 12, [0, 0, 5, 20, 45, 70] if day == 14 else [0] * 6,
                      canceled_from=5 if day == 20 else None)
     rows.sort(key=lambda r: (r["arrival_planned_time"] or r["departure_planned_time"]))

@@ -4,19 +4,19 @@ First step of the Bahn-Verspätungslogbuch: look up a single train run (train nu
 planned and actual arrival/departure times, delays and cancellations.
 
 - Data: [piebro/deutsche-bahn-data](https://huggingface.co/datasets/piebro/deutsche-bahn-data)
-  (Deutsche Bahn Timetables API, CC BY 4.0), monthly file `data-2026-10.parquet` (~369 MB).
-- The page reads the file directly from Hugging Face with HTTP range requests
-  ([hyparquet](https://github.com/hyparam/hyparquet)), so only a few MB are downloaded per query.
-- Single self-contained `index.html`: JavaScript and the Manrope font are embedded, no CDN.
-- UI in German, code and diagrams in English.
+  (Deutsche Bahn Timetables API, CC BY 4.0). A GitHub Actions job turns the latest 3 monthly files into
+  compact per-day files (`data/days/YYYY-MM-DD.parquet` + `data/index.json`) published with the app.
+- A query downloads one day file (cached in the browser afterwards) and reads it with
+  [hyparquet](https://github.com/hyparam/hyparquet).
+- Installable PWA; JavaScript and the Manrope font are embedded, no CDN. UI German, code and diagrams English.
 
-## How a query works
+## Day files
 
-1. Read the parquet footer (metadata) once.
-2. Skip row groups whose statistics rule out the train number or the date.
-3. Phase 1: read only the `train_number` column of the remaining row groups.
-4. Phase 2: for matches, read stop id + planned times; a run is trip id + start date (from the stop id), keep runs on the chosen date.
-5. Phase 3: read all displayed columns for those stops, group by ride, compute delays.
+- One file per **start day of a run**; a run = IRIS trip id + start time (from the stop id).
+- Columns: run_id, train_type, train_number, line_number, final_destination, stop_index, station, eva,
+  arr_plan / arr_actual / dep_plan / dep_actual (minutes after midnight of the start day, local time),
+  arr_canceled, dep_canceled. Sorted by run_id, stop_index; row groups of 100,000 rows.
+- Night trains: the viewer also checks the previous day's file.
 
 ## Development
 
@@ -26,7 +26,7 @@ npm run build   # dist/index.html + diagrams (needs mmdc for diagrams)
 npm test        # mock parquet files (needs python3 + pyarrow) + node tests
 ```
 
-Deployment: `.github/workflows/pages.yml` builds and publishes `dist/` to GitHub Pages
+Deployment: `.github/workflows/pages.yml` builds the app, builds the day files of the last 3 months (`tools/build_day_files.py`, cached per source months, checked daily) and publishes everything to GitHub Pages.
 (the repository must be public, or the account must have a plan with Pages for private repos).
 
 ## Diagrams

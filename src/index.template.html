@@ -107,14 +107,14 @@ footer a { color: inherit; }
 <main class="wrap">
   <header class="shield">
     <h1>Zuglauf-Viewer</h1>
-    <p>Soll- und Ist-Zeiten der DB · Oktober 2026</p>
+    <p id="data-range">Soll- und Ist-Zeiten der DB</p>
   </header>
   <div id="query-form" class="query-form">
     <label class="field">Zugnummer
       <input id="train-input" type="text" inputmode="text" autocomplete="off" placeholder="z. B. ICE 1507" required>
     </label>
     <label class="field">Datum
-      <input id="date-input" type="date" min="2026-10-01" max="2026-10-31" value="2026-10-01" required>
+      <input id="date-input" type="date" required>
     </label>
     <button id="submit-button" class="btn primary" type="button">Zuglauf anzeigen</button>
   </div>

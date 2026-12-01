@@ -1,19 +1,38 @@
-// Runs the query module against the mock parquet files (node --test).
-import { test } from 'node:test';
+// Builds day files from the mock month (tools/build_day_files.py) and runs the query against them.
+import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { asyncBufferFromFile, parquetMetadataAsync, cachedAsyncBuffer } from 'hyparquet';
-import { findTrainRuns, parseTrainInput, runIdentity, toRowRanges } from '../src/trainRunQuery.js';
-import { withByteCounter } from '../src/parquetSource.js';
+import { execFileSync } from 'node:child_process';
+import { readFile, mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { copyFileSync, mkdirSync } from 'node:fs';
+import { parquetMetadata } from 'hyparquet';
+import { bufferSource } from '../src/dayData.js';
+import { findTrainRuns, parseTrainInput, shiftIsoDate, toClock } from '../src/trainRunQuery.js';
 
-const MOCK_FILES = ['test/mock-timestamps.parquet', 'test/mock-strings.parquet'];
+let dataDir;
+let bytesLoaded = 0;
 
-async function open(path) {
-  let bytes = 0;
-  const raw = await asyncBufferFromFile(path);
-  const file = cachedAsyncBuffer(withByteCounter(raw, (n) => { bytes += n; }));
-  const metadata = await parquetMetadataAsync(file);
-  return { source: { file, metadata }, bytesRead: () => bytes, size: raw.byteLength };
+function diskLoader(dir) {
+  return {
+    async loadDay(isoDate, onBytes = () => {}) {
+      try {
+        const buffer = (await readFile(join(dir, 'days', `${isoDate}.parquet`))).buffer;
+        onBytes(buffer.byteLength);
+        return { file: bufferSource(buffer), metadata: parquetMetadata(buffer) };
+      } catch { return null; }
+    },
+  };
 }
+
+before(async () => {
+  const work = await mkdtemp(join(tmpdir(), 'dayfiles-'));
+  mkdirSync(join(work, 'src'));
+  const month = join(work, 'src', 'data-2026-10.parquet');
+  copyFileSync('test/mock-timestamps.parquet', month);
+  dataDir = join(work, 'out');
+  execFileSync('python3', ['tools/build_day_files.py', '--source', month, '--out', dataDir], { stdio: 'inherit' });
+});
 
 test('parseTrainInput', () => {
   assert.deepEqual(parseTrainInput('ICE 1507'), { trainType: 'ICE', trainNumber: '1507' });
@@ -22,43 +41,53 @@ test('parseTrainInput', () => {
   assert.equal(parseTrainInput('abc'), null);
 });
 
-test('runIdentity uses trip id + start date', () => {
-  assert.deepEqual(runIdentity({ id: '-7089612252540881345-2610011205-3', train_line_ride_id: '-7089612252540881345' }),
-    { runKey: '-7089612252540881345@2026-10-01', startDate: '2026-10-01' });
-  assert.equal(runIdentity({ id: 'odd', train_line_ride_id: 'x' }).runKey, 'x');
+test('toClock and shiftIsoDate', () => {
+  assert.deepEqual(toClock(1500, '2026-10-31'), { date: '2026-11-01', time: '01:00', minutes: 1500 });
+  assert.equal(shiftIsoDate('2026-10-01', -1), '2026-09-30');
+  assert.equal(toClock(null, '2026-10-01'), null);
 });
 
-test('toRowRanges merges close indices', () => {
-  assert.deepEqual(toRowRanges([1, 2, 5, 10_000], 10), [[1, 6], [10_000, 10_001]]);
+test('index.json lists all days', async () => {
+  const index = JSON.parse(await readFile(join(dataDir, 'index.json'), 'utf8'));
+  assert.equal(index.days.length, 31);
+  assert.equal(index.days[0].date, '2026-10-01');
+  assert.equal(index.formatVersion, 1);
 });
 
-for (const path of MOCK_FILES) {
-  test(`delayed run on 14.10. (${path})`, async () => {
-    const { source, bytesRead, size } = await open(path);
-    const { runs, scanInfo } = await findTrainRuns(source, { trainNumber: '1507', isoDate: '2026-10-14' });
-    assert.equal(runs.length, 1);
-    const stops = runs[0].stops;
-    assert.equal(stops.length, 6);
-    assert.equal(stops[0].station, 'Leipzig Hbf');
-    assert.equal(stops[0].departurePlanned.time, '12:02');
-    assert.equal(stops[5].arrivalDelay, 70);
-    assert.equal(stops[5].arrivalChanged.time, '16:55');
-    assert.equal(runs[0].trainType, 'ICE');
-    assert.equal(runs[0].startDate, '2026-10-14');
-    assert.equal(new Set(stops.map((stop) => stop.station)).size, stops.length, 'no stop twice');
-    console.log(path, 'scanned', scanInfo, 'read', bytesRead(), 'of', size);
-  });
+test('delayed run on 14.10.', async () => {
+  const { runs, dateAvailable } = await findTrainRuns(diskLoader(dataDir), { trainNumber: '1507', isoDate: '2026-10-14' },
+    undefined, (n) => { bytesLoaded += n; });
+  assert.equal(dateAvailable, true);
+  assert.equal(runs.length, 1);
+  const { stops } = runs[0];
+  assert.equal(stops.length, 6);
+  assert.equal(new Set(stops.map((s) => s.station)).size, 6, 'no stop twice');
+  assert.equal(stops[0].station, 'Leipzig Hbf');
+  assert.equal(stops[0].departurePlanned.time, '12:02');
+  assert.equal(stops[5].arrivalDelay, 70);
+  assert.equal(stops[5].arrivalChanged.time, '16:55');
+  assert.equal(runs[0].trainType, 'ICE');
+  assert.equal(runs[0].startDate, '2026-10-14');
+  console.log('bytes loaded for one day:', bytesLoaded);
+});
 
-  test(`canceled final stop on 20.10. (${path})`, async () => {
-    const { source } = await open(path);
-    const { runs } = await findTrainRuns(source, { trainNumber: '1507', isoDate: '2026-10-20' });
-    assert.equal(runs.length, 1);
-    assert.equal(runs[0].stops[5].arrivalCanceled, true);
-  });
+test('canceled final stop on 20.10.', async () => {
+  const { runs } = await findTrainRuns(diskLoader(dataDir), { trainNumber: '1507', isoDate: '2026-10-20' });
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].stops[5].arrivalCanceled, true);
+});
 
-  test(`unknown train (${path})`, async () => {
-    const { source } = await open(path);
-    const { runs } = await findTrainRuns(source, { trainNumber: '99999', isoDate: '2026-10-14' });
-    assert.equal(runs.length, 0);
-  });
-}
+test('unknown train and unknown date', async () => {
+  const loader = diskLoader(dataDir);
+  assert.equal((await findTrainRuns(loader, { trainNumber: '99999', isoDate: '2026-10-14' })).runs.length, 0);
+  assert.equal((await findTrainRuns(loader, { trainNumber: '1507', isoDate: '2027-01-01' })).dateAvailable, false);
+});
+
+test('night train: run from previous evening shown for next day', async () => {
+  const { runs } = await findTrainRuns(diskLoader(dataDir), { trainNumber: '470', isoDate: '2026-10-15' });
+  assert.deepEqual(runs.map((run) => run.startDate), ['2026-10-14', '2026-10-15']);
+  const last = runs[0].stops.at(-1);
+  assert.equal(last.arrivalPlanned.date, '2026-10-15');
+  assert.equal(last.arrivalPlanned.time, '02:45');
+  assert.equal(last.arrivalDelay, 15);
+});

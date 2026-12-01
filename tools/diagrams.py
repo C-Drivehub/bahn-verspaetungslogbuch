@@ -39,15 +39,16 @@ THEME = {
 
 LAYERS = {
     "ui": ["main", "view"],
-    "domain": ["trainRunQuery", "wallClock"],
-    "data access": ["parquetSource"],
+    "domain": ["trainRunQuery"],
+    "data access": ["dayData"],
 }
 
 # Relations that are not visible as code references.
 DATA_MODEL_RELATIONS = [
-    'MONTHLY_FILE_ROW }o--|| RUN : "grouped by trip id + start date (from id)"',
-    'RUN ||--|{ STOP : "sorted by train_line_station_num"',
-    'MONTHLY_FILE_ROW ||--|| STOP : "one row becomes one stop"',
+    'INDEX_JSON ||--|{ DAY_FILE_ROW : "lists day files (days/DATE.parquet)"',
+    'DAY_FILE_ROW }o--|| RUN : "grouped by run_id (trip id + start time)"',
+    'RUN ||--|{ STOP : "sorted by stop_index"',
+    'DAY_FILE_ROW ||--|| STOP : "one row becomes one stop"',
 ]
 
 
@@ -57,17 +58,23 @@ def header(title):
 
 def generate_data_model():
     config = (SRC_DIR / "config.js").read_text()
-    block = re.search(r"export const COLUMN = Object\.freeze\(\{(.*?)\}\);", config, re.S).group(1)
+    block = re.search(r"export const DAY_COLUMN = Object\.freeze\(\{(.*?)\}\);", config, re.S).group(1)
     columns = re.findall(r"\w+:\s*'([a-z_]+)'", block)
     query = (SRC_DIR / "trainRunQuery.js").read_text()
-    stop_block = re.search(r"return \{\n\s+station:(.*?)\n\s+\};", query, re.S).group(0)
-    stop_fields = sorted(set(re.findall(r"^\s+(\w+)[:,]", stop_block, re.M)) | set(
-        f for line in re.findall(r"^\s+([\w, ]+),$", stop_block, re.M) for f in re.findall(r"\w+", line)))
-    run_block = re.search(r"return \{\n\s+runKey,(.*?)\n\s+stops,\n\s+\};", query, re.S).group(0)
+    stop_block = re.search(r"stops\.push\(\{(.*?)\}\);", query, re.S).group(1)
+    keyed = re.findall(r"(\w+):", stop_block)
+    shorthand = [name for line in re.findall(r"^\s*((?:\w+,\s*)+)$", stop_block, re.M) for name in re.findall(r"\w+", line)]
+    stop_fields = sorted(set(keyed + shorthand))
+    run_block = re.search(r"return \{\n\s+runKey:(.*?)\n\s+stops,\n\s+\};", query, re.S).group(0)
     run_fields = re.findall(r"^\s+(\w+)[:,]", run_block, re.M)
+    script = (ROOT / "tools/build_day_files.py").read_text()
+    index_fields = re.findall(r'^\s+"(\w+)":', script[script.index("index = {"):], re.M)
     lines = [header("Data model (generated from code)"), "erDiagram"]
-    lines.append("  MONTHLY_FILE_ROW {")
+    lines.append("  DAY_FILE_ROW {")
     lines += [f"    field {name}" for name in columns]
+    lines.append("  }")
+    lines.append("  INDEX_JSON {")
+    lines += [f"    field {name}" for name in index_fields]
     lines.append("  }")
     lines.append("  RUN {")
     lines += [f"    field {name}" for name in run_fields if name != "stops"]

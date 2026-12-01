@@ -9,21 +9,19 @@ flowchart TB
   end
   subgraph L1["domain"]
     trainRunQuery["trainRunQuery"]
-    wallClock["wallClock"]
   end
   subgraph L2["data access"]
-    parquetSource["parquetSource"]
+    dayData["dayData"]
   end
   subgraph L3["external library"]
     hyparquet["hyparquet"]
     hyparquet_compressors["hyparquet-compressors"]
   end
-  main -- "1" --> parquetSource
+  dayData -- "1" --> hyparquet
+  main -- "1" --> dayData
   main -- "2" --> trainRunQuery
   main -- "3" --> view
-  parquetSource -- "4" --> hyparquet
-  trainRunQuery -- "2" --> hyparquet
+  trainRunQuery -- "1" --> hyparquet
   trainRunQuery -- "1" --> hyparquet_compressors
-  trainRunQuery -- "1" --> wallClock
   note["config.js (shared constants) is used by all modules and omitted"]:::note
   classDef note fill:#fff0e3,stroke:#f28a3c

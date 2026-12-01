@@ -7,25 +7,27 @@ flowchart TB
     a9["read run, delays, cancellations"]
   end
   subgraph A["Viewer"]
-    b1{"input valid and date in 10/2026?"}:::decision
-    b2["open month file (once): size via API, read footer metadata"]
-    b3["prune row groups by statistics (train number, planned times)"]
-    b4["phase 1: read train_number column of candidate groups"]
-    b5{"matches?"}:::decision
-    b6["phase 2: read stop id + planned times of matches, keep runs starting or stopping on date"]
-    b7["phase 3: read all columns of those stops"]
-    b8["group by trip id + start date, sort by stop index, compute delays"]
-    b9["show empty state"]
-    b10["render run cards"]
+    b1{"input valid?"}:::decision
+    b2{"date in index.json?"}:::decision
+    b3["load day file (Cache Storage, else download)"]
+    b4["read train_number + run_id columns of the day"]
+    b5["read all columns for the row ranges of matching runs"]
+    b6{"nothing found or night train?"}:::decision
+    b7["same for previous day, keep runs stopping on the date"]
+    b8["sort stops, compute delays, render run cards"]
+    warn["warning in status line"]:::decision
   end
-  subgraph S["Hugging Face"]
-    c1[("parquet byte ranges")]:::store
+  subgraph S["GitHub Pages / cache"]
+    c1[("data/days/DATE.parquet")]:::store
   end
   a2 --> b1
-  b1 -- no --> warn["warning in status line"]:::decision
-  b1 -- yes --> b2 --> b3 --> b4 --> b5
-  b5 -- no --> b9
-  b5 -- yes --> b6 --> b7 --> b8 --> b10 --> a9
-  b2 & b4 & b6 & b7 -.-> c1
+  b1 -- no --> warn
+  b1 -- yes --> b2
+  b2 -- no --> warn
+  b2 -- yes --> b3 --> b4 --> b5 --> b6
+  b6 -- yes --> b7 --> b8
+  b6 -- no --> b8
+  b8 --> a9
+  b3 & b7 -.-> c1
   classDef decision fill:#fff0e3,stroke:#f28a3c
   classDef store fill:#2f9a68,color:#fff,stroke:#1d6b47

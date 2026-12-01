@@ -1,17 +1,11 @@
-// Finds all stops of one train run in a monthly parquet file while reading as little as possible:
-//   phase 1  read only the train number column (row groups pruned by statistics where possible)
-//   phase 2  for matching rows read ride id + planned times to keep only rides on the chosen date
-//   phase 3  read all displayed columns for the stops of those rides
-import { parquetReadObjects, parquetSchema } from 'hyparquet';
+// Finds train runs in the per-day data files.
+// Day files hold all stops of runs that START on that day, sorted by run_id and stop_index,
+// so the stops of one run are a contiguous row range.
+import { parquetRead } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import {
-  COLUMN, DETAIL_COLUMNS, MS_PER_MINUTE, RIDE_SELECTION_COLUMNS, ROW_RANGE_MERGE_GAP,
-  STOP_ID_CENTURY, STOP_ID_PATTERN,
+  DAY_COLUMN, DETAIL_COLUMNS, LOOKUP_COLUMNS, MINUTES_PER_DAY, MINUTES_PER_HOUR, MS_PER_DAY,
 } from './config.js';
-import { toWallClock } from './wallClock.js';
-
-const MINUTES_PER_DAY = 24 * 60;
-const DATE_PRUNE_MARGIN_DAYS = 1;
 
 /** Splits user input like "ICE 1507", "ice1507" or "1507" into type and number. */
 export function parseTrainInput(input) {
@@ -20,192 +14,137 @@ export function parseTrainInput(input) {
   return { trainType: match[1].toUpperCase() || null, trainNumber: match[2] };
 }
 
-/**
- * Identifies one run (one train on one day): trip id + start date from the stop id.
- * Falls back to train_line_ride_id if the stop id has an unexpected format.
- */
-export function runIdentity(row) {
-  const match = STOP_ID_PATTERN.exec(String(row[COLUMN.stopId] ?? ''));
-  if (!match) return { runKey: String(row[COLUMN.rideId]), startDate: null };
-  const [, tripId, year, month, day] = match;
-  const startDate = `${STOP_ID_CENTURY}${year}-${month}-${day}`;
-  return { runKey: `${tripId}@${startDate}`, startDate };
-}
-
 const normaliseNumber = (value) => String(value ?? '').replace(/^0+(?=\d)/, '');
 
-function columnIndexByName(metadata) {
-  const names = metadata.row_groups[0]?.columns.map((chunk) => chunk.meta_data?.path_in_schema?.join('.')) ?? [];
-  return new Map(names.map((name, index) => [name, index]));
+export function shiftIsoDate(isoDate, days) {
+  return new Date(Date.parse(`${isoDate}T00:00:00Z`) + days * MS_PER_DAY).toISOString().slice(0, 10);
 }
 
-function columnIsUtcAdjusted(metadata) {
-  const result = {};
-  for (const child of parquetSchema(metadata).children) {
-    const { name, logical_type: logicalType, converted_type: convertedType } = child.element;
-    result[name] = logicalType?.type === 'TIMESTAMP'
-      ? Boolean(logicalType.isAdjustedToUTC)
-      : convertedType === 'TIMESTAMP_MILLIS' || convertedType === 'TIMESTAMP_MICROS';
-  }
+/** Reads columns for rows [rowStart, rowEnd) into plain arrays (column-wise, no row objects). */
+export async function readColumns({ file, metadata }, columns, rowStart = 0, rowEnd = Number(metadata.num_rows)) {
+  const length = rowEnd - rowStart;
+  const result = Object.fromEntries(columns.map((name) => [name, new Array(length)]));
+  await parquetRead({
+    file, metadata, columns, rowStart, rowEnd, compressors,
+    onChunk: ({ columnName, columnData, rowStart: chunkStart }) => {
+      const target = result[columnName];
+      if (!target) return;
+      for (let i = 0; i < columnData.length; i++) {
+        const row = chunkStart + i;
+        if (row >= rowStart && row < rowEnd) target[row - rowStart] = columnData[i];
+      }
+    },
+  });
   return result;
 }
 
-function statsOf(rowGroup, columnIndex) {
-  if (columnIndex === undefined) return null;
-  return rowGroup.columns[columnIndex]?.meta_data?.statistics ?? null;
+/** Minutes after the start day's midnight → wall clock on the right calendar day. */
+export function toClock(minutesAfterStart, startDate) {
+  if (minutesAfterStart === null || minutesAfterStart === undefined) return null;
+  const minutes = Number(minutesAfterStart);
+  const dayOffset = Math.floor(minutes / MINUTES_PER_DAY);
+  const minuteOfDay = minutes - dayOffset * MINUTES_PER_DAY;
+  const hours = String(Math.floor(minuteOfDay / MINUTES_PER_HOUR)).padStart(2, '0');
+  const mins = String(minuteOfDay % MINUTES_PER_HOUR).padStart(2, '0');
+  return { date: shiftIsoDate(startDate, dayOffset), time: `${hours}:${mins}`, minutes };
 }
 
-/** True if the statistics prove that the train number cannot occur in this row group. */
-function trainNumberOutside(stats, trainNumber) {
-  if (!stats || stats.min_value === undefined || stats.max_value === undefined) return false;
-  const { min_value: min, max_value: max } = stats;
-  if (typeof min === 'string') return trainNumber < min || trainNumber > max;
-  const numeric = typeof min === 'bigint' ? BigInt(trainNumber) : Number(trainNumber);
-  return numeric < min || numeric > max;
-}
+const difference = (planned, actual) => (planned && actual ? actual.minutes - planned.minutes : null);
 
-/** True if planned-time statistics prove the row group lies outside the chosen date (± margin). */
-function dateOutside(statsList, isUtcAdjusted, dayStartMinutes) {
-  const marginMinutes = DATE_PRUNE_MARGIN_DAYS * MINUTES_PER_DAY;
-  const windowStart = dayStartMinutes - marginMinutes;
-  const windowEnd = dayStartMinutes + MINUTES_PER_DAY + marginMinutes;
-  let lowest = Infinity;
-  let highest = -Infinity;
-  for (const stats of statsList) {
-    const min = toWallClock(stats?.min_value, isUtcAdjusted);
-    const max = toWallClock(stats?.max_value, isUtcAdjusted);
-    if (!min || !max) return false; // missing statistics: cannot prune
-    lowest = Math.min(lowest, min.minutes);
-    highest = Math.max(highest, max.minutes);
+/** Row ranges [start, end) for the given run ids (run_id column is sorted ascending). */
+function runRanges(runIds, wanted) {
+  const ranges = new Map();
+  for (let row = 0; row < runIds.length; row++) {
+    const runId = runIds[row];
+    if (!wanted.has(runId)) continue;
+    const range = ranges.get(runId);
+    if (range) range[1] = row + 1;
+    else ranges.set(runId, [row, row + 1]);
   }
-  return highest < windowStart || lowest > windowEnd;
+  return [...ranges.values()];
 }
 
-/** Merges sorted row indices into [start, end) ranges. */
-export function toRowRanges(sortedIndices, mergeGap = ROW_RANGE_MERGE_GAP) {
-  const ranges = [];
-  for (const index of sortedIndices) {
-    const last = ranges[ranges.length - 1];
-    if (last && index - last[1] <= mergeGap) last[1] = index + 1;
-    else ranges.push([index, index + 1]);
-  }
-  return ranges;
-}
-
-/** Reads the given columns for exactly the given row indices (sorted ascending). */
-async function readRows(file, metadata, columns, sortedIndices) {
-  const wanted = new Set(sortedIndices);
-  const rows = new Map();
-  for (const [rowStart, rowEnd] of toRowRanges(sortedIndices)) {
-    const chunk = await parquetReadObjects({ file, metadata, columns, rowStart, rowEnd, compressors });
-    chunk.forEach((row, offset) => {
-      const index = rowStart + offset;
-      if (wanted.has(index)) rows.set(index, row);
+function buildRun(columns, startDate) {
+  const C = DAY_COLUMN;
+  const count = columns[C.runId].length;
+  const stops = [];
+  for (let i = 0; i < count; i++) {
+    const arrivalPlanned = toClock(columns[C.arrivalPlanned][i], startDate);
+    const arrivalActual = toClock(columns[C.arrivalActual][i], startDate);
+    const departurePlanned = toClock(columns[C.departurePlanned][i], startDate);
+    const departureActual = toClock(columns[C.departureActual][i], startDate);
+    stops.push({
+      station: columns[C.station][i],
+      eva: columns[C.eva][i],
+      stopIndex: Number(columns[C.stopIndex][i]),
+      arrivalPlanned, departurePlanned,
+      arrivalChanged: arrivalActual,
+      departureChanged: departureActual,
+      arrivalDelay: difference(arrivalPlanned, arrivalActual),
+      departureDelay: difference(departurePlanned, departureActual),
+      arrivalCanceled: Boolean(columns[C.arrivalCanceled][i]),
+      departureCanceled: Boolean(columns[C.departureCanceled][i]),
     });
   }
-  return rows;
+  stops.sort((a, b) => a.stopIndex - b.stopIndex);
+  return {
+    runKey: `${startDate}#${columns[C.runId][0]}`,
+    startDate,
+    trainType: columns[C.trainType][0] ?? '',
+    trainNumber: normaliseNumber(columns[C.trainNumber][0]),
+    lineNumber: columns[C.lineNumber][0] ?? null,
+    finalDestination: columns[C.finalDestination][0] ?? null,
+    stops,
+  };
 }
+
+/** All runs with the train number that start on the day of this file. */
+async function runsInDay(day, startDate, wantedNumber) {
+  const lookup = await readColumns(day, LOOKUP_COLUMNS);
+  const numbers = lookup[DAY_COLUMN.trainNumber];
+  const runIds = lookup[DAY_COLUMN.runId];
+  const wanted = new Set();
+  for (let row = 0; row < numbers.length; row++) {
+    if (normaliseNumber(numbers[row]) === wantedNumber) wanted.add(runIds[row]);
+  }
+  const runs = [];
+  for (const [rowStart, rowEnd] of runRanges(runIds, wanted)) {
+    runs.push(buildRun(await readColumns(day, DETAIL_COLUMNS, rowStart, rowEnd), startDate));
+  }
+  return runs;
+}
+
+const stopsOnDate = (run, isoDate) => run.stops.some((stop) =>
+  stop.arrivalPlanned?.date === isoDate || stop.departurePlanned?.date === isoDate);
+
+const crossesMidnight = (run) => run.stops.some((stop) =>
+  (stop.arrivalPlanned?.minutes ?? 0) >= MINUTES_PER_DAY || (stop.departurePlanned?.minutes ?? 0) >= MINUTES_PER_DAY);
+
+const firstDeparture = (run) => run.stops[0]?.departurePlanned?.minutes ?? 0;
 
 /**
- * @param {{file: object, metadata: object}} source
- * @param {{trainNumber: string, isoDate: string}} query
- * @param {(phase: string) => void} onPhase
+ * @param {{loadDay: (isoDate: string, onBytes?: Function) => Promise<{file, metadata} | null>}} loader
+ * @returns {Promise<{runs: object[], dateAvailable: boolean}>}
  */
-export async function findTrainRuns({ file, metadata }, { trainNumber, isoDate }, onPhase = () => {}) {
+export async function findTrainRuns(loader, { trainNumber, isoDate }, onPhase = () => {}, onBytes = () => {}) {
   const wantedNumber = normaliseNumber(trainNumber);
-  const columnIndex = columnIndexByName(metadata);
-  const utcAdjusted = columnIsUtcAdjusted(metadata);
-  const plannedColumns = [COLUMN.arrivalPlanned, COLUMN.departurePlanned];
-  const dayStartMinutes = Date.parse(`${isoDate}T00:00:00Z`) / MS_PER_MINUTE;
+  onPhase('Lade Tagesdaten …');
+  const day = await loader.loadDay(isoDate, onBytes);
+  if (!day) return { runs: [], dateAvailable: false };
+  onPhase('Suche Zug …');
+  let runs = await runsInDay(day, isoDate, wantedNumber);
 
-  // Phase 1: locate rows with the train number
-  const candidates = [];
-  let groupStart = 0;
-  for (const rowGroup of metadata.row_groups) {
-    const groupRows = Number(rowGroup.num_rows);
-    const skipByNumber = trainNumberOutside(statsOf(rowGroup, columnIndex.get(COLUMN.trainNumber)), wantedNumber);
-    const skipByDate = dateOutside(
-      plannedColumns.map((name) => statsOf(rowGroup, columnIndex.get(name))),
-      utcAdjusted[COLUMN.arrivalPlanned], dayStartMinutes);
-    if (!skipByNumber && !skipByDate) candidates.push([groupStart, groupStart + groupRows]);
-    groupStart += groupRows;
+  // Night trains: the run on this date may have started the day before. Check the previous day
+  // if nothing was found, or if the train found runs past midnight (so it is a night train).
+  if (!runs.length || runs.some(crossesMidnight)) {
+    const previousDate = shiftIsoDate(isoDate, -1);
+    onPhase('Prüfe Vortag (Nachtzüge) …');
+    const previousDay = await loader.loadDay(previousDate, onBytes);
+    if (previousDay) {
+      const earlier = await runsInDay(previousDay, previousDate, wantedNumber);
+      runs = [...earlier.filter((run) => stopsOnDate(run, isoDate)), ...runs];
+    }
   }
-
-  const matchingIndices = [];
-  for (const [position, [rowStart, rowEnd]] of candidates.entries()) {
-    onPhase(`Suche Zugnummer … Abschnitt ${position + 1} von ${candidates.length}`);
-    const numbers = await parquetReadObjects({
-      file, metadata, columns: [COLUMN.trainNumber], rowStart, rowEnd, compressors,
-    });
-    numbers.forEach((row, offset) => {
-      if (normaliseNumber(row[COLUMN.trainNumber]) === wantedNumber) matchingIndices.push(rowStart + offset);
-    });
-  }
-  const scanInfo = { groupsTotal: metadata.row_groups.length, groupsScanned: candidates.length, matches: matchingIndices.length };
-  if (!matchingIndices.length) return { runs: [], scanInfo };
-
-  // Phase 2: keep runs that start on the chosen date or stop on it (e.g. night trains)
-  onPhase(`Prüfe Datum für ${matchingIndices.length} Treffer …`);
-  const selectionRows = await readRows(file, metadata, RIDE_SELECTION_COLUMNS, matchingIndices);
-  const runsOnDate = new Set();
-  for (const row of selectionRows.values()) {
-    const { runKey, startDate } = runIdentity(row);
-    const stopDates = plannedColumns
-      .map((name) => toWallClock(row[name], utcAdjusted[name])?.date)
-      .filter(Boolean);
-    if (startDate === isoDate || stopDates.includes(isoDate)) runsOnDate.add(runKey);
-  }
-  const runIndices = [...selectionRows.entries()]
-    .filter(([, row]) => runsOnDate.has(runIdentity(row).runKey))
-    .map(([index]) => index);
-  if (!runIndices.length) return { runs: [], scanInfo };
-
-  // Phase 3: full stop details
-  onPhase('Lade Zuglauf …');
-  const detailRows = await readRows(file, metadata, DETAIL_COLUMNS, runIndices);
-  return { runs: buildRuns([...detailRows.values()], utcAdjusted), scanInfo };
-}
-
-function delayMinutes(planned, changed) {
-  return planned && changed ? changed.minutes - planned.minutes : null;
-}
-
-/** Groups stop rows into runs and computes per-stop delays. */
-export function buildRuns(rows, utcAdjusted) {
-  const byRun = new Map();
-  for (const row of rows) {
-    const { runKey, startDate } = runIdentity(row);
-    if (!byRun.has(runKey)) byRun.set(runKey, { startDate, rows: [] });
-    byRun.get(runKey).rows.push(row);
-  }
-  return [...byRun.entries()].map(([runKey, { startDate, rows: rideRows }]) => {
-    const stops = rideRows
-      .sort((a, b) => Number(a[COLUMN.stopIndex]) - Number(b[COLUMN.stopIndex]))
-      .map((row) => {
-        const arrivalPlanned = toWallClock(row[COLUMN.arrivalPlanned], utcAdjusted[COLUMN.arrivalPlanned]);
-        const arrivalChanged = toWallClock(row[COLUMN.arrivalChanged], utcAdjusted[COLUMN.arrivalChanged]);
-        const departurePlanned = toWallClock(row[COLUMN.departurePlanned], utcAdjusted[COLUMN.departurePlanned]);
-        const departureChanged = toWallClock(row[COLUMN.departureChanged], utcAdjusted[COLUMN.departureChanged]);
-        return {
-          station: row[COLUMN.stationName],
-          eva: row[COLUMN.eva],
-          arrivalPlanned, arrivalChanged, departurePlanned, departureChanged,
-          arrivalDelay: delayMinutes(arrivalPlanned, arrivalChanged),
-          departureDelay: delayMinutes(departurePlanned, departureChanged),
-          reportedDelay: row[COLUMN.delayMinutes] ?? null,
-          arrivalCanceled: Boolean(row[COLUMN.arrivalCanceled]),
-          departureCanceled: Boolean(row[COLUMN.departureCanceled]),
-        };
-      });
-    const first = rideRows[0];
-    return {
-      runKey,
-      startDate,
-      trainType: first[COLUMN.trainType] ?? '',
-      trainNumber: normaliseNumber(first[COLUMN.trainNumber]),
-      lineNumber: first[COLUMN.lineNumber] ?? null,
-      finalDestination: first[COLUMN.finalDestination] ?? null,
-      stops,
-    };
-  }).sort((a, b) => (a.stops[0]?.departurePlanned?.minutes ?? 0) - (b.stops[0]?.departurePlanned?.minutes ?? 0));
+  const startOrder = (run) => `${run.startDate}#${String(firstDeparture(run)).padStart(5, '0')}`;
+  return { runs: runs.sort((a, b) => startOrder(a).localeCompare(startOrder(b))), dateAvailable: true };
 }

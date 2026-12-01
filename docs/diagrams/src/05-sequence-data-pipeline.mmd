@@ -1,0 +1,20 @@
+---
+title: "Sequence: monthly data update and lookup"
+---
+sequenceDiagram
+  participant Cron as GitHub Actions (daily)
+  participant Build as build_day_files.py
+  participant HF as Hugging Face
+  participant Pages as GitHub Pages
+  actor User
+  participant App as Viewer (browser)
+  Cron->>Build: --print-key (latest 3 months + sizes)
+  alt cache miss (new month)
+    Build->>HF: download 3 monthly files
+    Build->>Build: DuckDB: run id, minutes, split per start day
+  end
+  Cron->>Pages: deploy app + data/
+  User->>App: train number + date
+  App->>Pages: GET data/index.json
+  App->>Pages: GET data/days/DATE.parquet (once, then Cache Storage)
+  App-->>User: train run card

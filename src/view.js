@@ -20,11 +20,22 @@ function delayClass(minutes) {
 
 const signed = (minutes) => (minutes > 0 ? `+${minutes}` : String(minutes));
 
+const MS_PER_DAY = 86_400_000;
+const daysBetween = (fromIsoDate, toIsoDate) =>
+  Math.round((Date.parse(`${toIsoDate}T00:00:00Z`) - Date.parse(`${fromIsoDate}T00:00:00Z`)) / MS_PER_DAY);
+
+/** "02:45" plus a "+1" marker if the time falls on a later day than the run's start. */
+function clockText(clock, startDate) {
+  if (!clock) return '–';
+  const offset = startDate ? daysBetween(startDate, clock.date) : 0;
+  return offset > 0 ? `${clock.time} (+${offset})` : clock.time;
+}
+
 /** One "an"/"ab" line: planned time, actual time and delay badge. */
-function timeLine(label, planned, changed, delay, canceled) {
+function timeLine(label, planned, changed, delay, canceled, startDate) {
   const line = element('div', 'time-line');
   line.append(element('span', 'time-label', label));
-  const plannedNode = element('span', 'planned', planned?.time ?? '–');
+  const plannedNode = element('span', 'planned', clockText(planned, startDate));
   line.append(plannedNode);
   if (canceled) {
     plannedNode.classList.add('struck');
@@ -33,22 +44,22 @@ function timeLine(label, planned, changed, delay, canceled) {
   }
   if (changed && changed.minutes !== planned?.minutes) {
     plannedNode.classList.add('struck');
-    line.append(element('span', 'actual', changed.time));
+    line.append(element('span', 'actual', clockText(changed, startDate)));
   }
   if (delay !== null) line.append(element('span', delayClass(delay), `${signed(delay)} min`));
   else if (planned) line.append(element('span', 'no-report', 'keine Änderung gemeldet'));
   return line;
 }
 
-function stopNode(stop) {
+function stopNode(stop, startDate) {
   const node = element('li', 'stop');
   if (stop.arrivalCanceled && stop.departureCanceled) node.classList.add('canceled');
   node.append(element('div', 'station', stop.station));
   if (stop.arrivalPlanned || stop.arrivalCanceled) {
-    node.append(timeLine('an', stop.arrivalPlanned, stop.arrivalChanged, stop.arrivalDelay, stop.arrivalCanceled));
+    node.append(timeLine('an', stop.arrivalPlanned, stop.arrivalChanged, stop.arrivalDelay, stop.arrivalCanceled, startDate));
   }
   if (stop.departurePlanned || stop.departureCanceled) {
-    node.append(timeLine('ab', stop.departurePlanned, stop.departureChanged, stop.departureDelay, stop.departureCanceled));
+    node.append(timeLine('ab', stop.departurePlanned, stop.departureChanged, stop.departureDelay, stop.departureCanceled, startDate));
   }
   return node;
 }
@@ -70,7 +81,7 @@ function summaryNode(run) {
     const delay = served.arrivalDelay;
     const kpi = element('div', 'kpi');
     kpi.append(element('span', 'kpi-label', `Ankunft ${served.station}`));
-    kpi.append(element('span', 'kpi-value', served.arrivalChanged?.time ?? served.arrivalPlanned.time));
+    kpi.append(element('span', 'kpi-value', clockText(served.arrivalChanged ?? served.arrivalPlanned, run.startDate)));
     kpi.append(element('span', delayClass(delay), delay === null ? 'keine Änderung gemeldet' : `${signed(delay)} min`));
     summary.append(kpi);
     const reached = DELAY_THRESHOLDS_MIN.filter((threshold) => delay !== null && delay >= threshold);
@@ -90,7 +101,7 @@ export function runCard(run, isoDate) {
   const first = run.stops[0];
   const last = run.stops[run.stops.length - 1];
   const route = [first?.station, last?.station].filter(Boolean).join(' → ');
-  const extras = [run.lineNumber ? `Linie ${run.lineNumber}` : null, formatIsoDate(isoDate)].filter(Boolean).join(' · ');
+  const extras = [run.lineNumber ? `Linie ${run.lineNumber}` : null, `Start ${formatIsoDate(run.startDate ?? isoDate)}`].filter(Boolean).join(' · ');
   head.append(element('p', 'route', route));
   head.append(element('p', 'meta', extras));
   card.append(head);
@@ -99,7 +110,7 @@ export function runCard(run, isoDate) {
   }
   card.append(summaryNode(run));
   const list = element('ol', 'stops');
-  run.stops.forEach((stop) => list.append(stopNode(stop)));
+  run.stops.forEach((stop) => list.append(stopNode(stop, run.startDate)));
   card.append(list);
   return card;
 }

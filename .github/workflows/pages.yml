@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # daily check for a new monthly file (cache hit = no data rebuild)
+    - cron: "37 4 * * *"
 permissions:
   contents: read
   pages: write
@@ -10,9 +13,12 @@ permissions:
 concurrency:
   group: pages
   cancel-in-progress: true
+env:
+  DATA_MONTHS: 3
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -21,8 +27,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install duckdb==2.0.1
+      - id: datakey
+        run: echo "key=$(python3 tools/build_day_files.py --months $DATA_MONTHS --print-key)" >> "$GITHUB_OUTPUT"
+      - id: datacache
+        uses: actions/cache@v4
+        with:
+          path: data-cache
+          key: ${{ steps.datakey.outputs.key }}
+      - if: steps.datacache.outputs.cache-hit != 'true'
+        run: python3 tools/build_day_files.py --months $DATA_MONTHS --out data-cache
       - run: npm ci
       - run: node tools/build.mjs --no-diagrams
+      - name: Add day files to the site
+        run: |
+          cp -r data-cache dist/data
+          du -sh dist dist/data
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

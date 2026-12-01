@@ -3,12 +3,14 @@ title: "System context"
 ---
 flowchart LR
   user(["Cornelius<br/>(train traveller, BahnCard 100)"]):::person
-  viewer["Train run viewer<br/>(static web page)"]:::system
-  hf[("Hugging Face<br/>piebro/deutsche-bahn-data")]:::store
+  viewer["Train run viewer<br/>(PWA on GitHub Pages)"]:::system
+  job["Data job<br/>(GitHub Actions, daily check)"]:::system
+  hf[("Hugging Face<br/>piebro/deutsche-bahn-data<br/>monthly files")]:::store
   db["Deutsche Bahn<br/>Timetables API"]:::ext
   user -- "train number + date" --> viewer
   viewer -- "train run with planned/actual times" --> user
-  viewer -- "HTTP range requests (parquet)" --> hf
+  job -- "downloads last 3 months" --> hf
+  job -- "per-day data files" --> viewer
   db -. "collected 4x daily by piebro job" .-> hf
   classDef person fill:#2f9a68,color:#fff,stroke:#1d6b47
   classDef system fill:#f28a3c,color:#fff,stroke:#c46a24

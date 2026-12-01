@@ -4,22 +4,26 @@ title: "Components and data flow"
 flowchart LR
   in1[/"train input text"/]:::input
   in2[/"date (YYYY-MM-DD)"/]:::input
-  main["main.js<br/>form handling, status"]:::key
+  main["main.js<br/>inputs, status, date range"]:::key
   parse["parseTrainInput()<br/>in: text → out: type, number"]
-  source["parquetSource.js<br/>in: month → out: file + metadata,<br/>byte counter"]
-  query["trainRunQuery.js<br/>findTrainRuns()<br/>in: file, number, date → out: runs"]:::key
-  wall["wallClock.js<br/>in: timestamp → out: Berlin wall clock"]
+  loader["dayData.js<br/>in: date → out: day file (buffer + metadata),<br/>index.json, cache"]
+  query["trainRunQuery.js findTrainRuns()<br/>in: loader, number, date → out: runs<br/>(+ previous day for night trains)"]:::key
   view["view.js<br/>in: run → out: DOM card"]
-  cfg["config.js<br/>constants, column names"]
-  hf[("Hugging Face parquet")]:::store
+  cfg["config.js<br/>constants, column names, data URL"]
+  site[("data/ on GitHub Pages")]:::store
+  cache[("Cache Storage")]:::store
+  build["tools/build_day_files.py<br/>in: monthly files → out: day files + index"]:::key
+  hf[("Hugging Face monthly files")]:::store
   out[\"train run card + status line"\]:::output
   in1 --> main --> parse --> query
   in2 --> main
-  main --> source -- "range requests" --> hf
-  source -- "file, metadata" --> query
-  query --> wall
+  main --> loader
+  loader -- "fetch" --> site
+  loader <--> cache
+  loader -- "day" --> query
   query -- "runs" --> main --> view --> out
-  cfg -.-> main & source & query & view
+  hf --> build --> site
+  cfg -.-> main & loader & query & view
   classDef input fill:#eef6f1,stroke:#2f9a68
   classDef output fill:#fff0e3,stroke:#f28a3c
   classDef key fill:#f28a3c,color:#fff,stroke:#c46a24

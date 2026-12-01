@@ -1,7 +1,8 @@
 // Service worker: keeps the app shell available offline.
 // Network-first for the app shell (updates arrive immediately), cache as fallback.
-// Parquet data from Hugging Face is never cached here (range requests, hundreds of MB).
-const CACHE_NAME = 'zuglauf-shell-v1';
+// Data files under data/ are not handled here.
+const CACHE_NAME = 'zuglauf-shell-v2';
+const DATA_PATH_SEGMENT = '/data/'; // day files are cached by the page itself (dayData.js)
 const SHELL_FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -18,6 +19,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.includes(DATA_PATH_SEGMENT)) return;
   event.respondWith(
     fetch(event.request)
       .then((response) => {

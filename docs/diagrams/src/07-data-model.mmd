@@ -3,23 +3,29 @@ title: "Data model (generated from code)"
 ---
 
 erDiagram
-  MONTHLY_FILE_ROW {
-    field station_name
-    field eva
+  DAY_FILE_ROW {
+    field run_id
+    field train_type
     field train_number
     field line_number
-    field final_destination_station
-    field delay_in_min
-    field arrival_is_canceled
-    field departure_is_canceled
-    field train_type
-    field train_line_ride_id
-    field train_line_station_num
-    field arrival_planned_time
-    field arrival_change_time
-    field departure_planned_time
-    field departure_change_time
-    field id
+    field final_destination
+    field stop_index
+    field station
+    field eva
+    field arr_plan
+    field arr_actual
+    field dep_plan
+    field dep_actual
+    field arr_canceled
+    field dep_canceled
+  }
+  INDEX_JSON {
+    field formatVersion
+    field version
+    field generatedAt
+    field sourceMonths
+    field totalBytes
+    field days
   }
   RUN {
     field runKey
@@ -39,9 +45,10 @@ erDiagram
     field departureDelay
     field departurePlanned
     field eva
-    field reportedDelay
     field station
+    field stopIndex
   }
-  MONTHLY_FILE_ROW }o--|| RUN : "grouped by trip id + start date (from id)"
-  RUN ||--|{ STOP : "sorted by train_line_station_num"
-  MONTHLY_FILE_ROW ||--|| STOP : "one row becomes one stop"
+  INDEX_JSON ||--|{ DAY_FILE_ROW : "lists day files (days/DATE.parquet)"
+  DAY_FILE_ROW }o--|| RUN : "grouped by run_id (trip id + start time)"
+  RUN ||--|{ STOP : "sorted by stop_index"
+  DAY_FILE_ROW ||--|| STOP : "one row becomes one stop"
