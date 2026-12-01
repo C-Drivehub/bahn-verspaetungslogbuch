@@ -19,9 +19,11 @@ erDiagram
     field arrival_change_time
     field departure_planned_time
     field departure_change_time
+    field id
   }
   RUN {
-    field rideId
+    field runKey
+    field startDate
     field trainType
     field trainNumber
     field lineNumber
@@ -40,6 +42,6 @@ erDiagram
     field reportedDelay
     field station
   }
-  MONTHLY_FILE_ROW }o--|| RUN : "grouped by train_line_ride_id"
+  MONTHLY_FILE_ROW }o--|| RUN : "grouped by trip id + start date (from id)"
   RUN ||--|{ STOP : "sorted by train_line_station_num"
   MONTHLY_FILE_ROW ||--|| STOP : "one row becomes one stop"

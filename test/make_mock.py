@@ -12,9 +12,15 @@ NOISE_TRAINS = 400
 STATIONS = ["Leipzig Hbf", "Halle(Saale)Hbf", "Erfurt Hbf", "Bamberg", "Nürnberg Hbf", "München Hbf"]
 
 
+def trip_hash(number):
+    """Like DB IRIS: the trip id is the same on every day the train runs."""
+    return 7_000_000_000_000_000_000 + number
+
+
 def ride(train_type, number, day, start_hour, delays, canceled_from=None, ride_id=None):
     rows = []
     t = datetime(2026, 10, day, start_hour, 0)
+    start = t + timedelta(minutes=2)
     for i, station in enumerate(STATIONS):
         arr = None if i == 0 else t
         dep = None if i == len(STATIONS) - 1 else t + timedelta(minutes=2)
@@ -25,10 +31,10 @@ def ride(train_type, number, day, start_hour, delays, canceled_from=None, ride_i
             line_number=None, final_destination_station=STATIONS[-1], delay_in_min=d,
             time=(arr or dep) + timedelta(minutes=d), arrival_is_canceled=canceled and arr is not None,
             departure_is_canceled=canceled and dep is not None, train_type=train_type,
-            train_line_ride_id=ride_id or f"{number}-{day}", train_line_station_num=i + 1,
+            train_line_ride_id=f"-{trip_hash(number)}", train_line_station_num=i + 1,
             arrival_planned_time=arr, arrival_change_time=(arr + timedelta(minutes=d)) if arr and d else None,
             departure_planned_time=dep, departure_change_time=(dep + timedelta(minutes=d)) if dep and d else None,
-            id=f"{number}-{day}-{i}"))
+            id=f"-{trip_hash(number)}-{start:%y%m%d%H%M}-{i + 1}"))
         t += timedelta(minutes=45)
     return rows
 

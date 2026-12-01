@@ -93,7 +93,11 @@ export function runCard(run, isoDate) {
   const extras = [run.lineNumber ? `Linie ${run.lineNumber}` : null, formatIsoDate(isoDate)].filter(Boolean).join(' · ');
   head.append(element('p', 'route', route));
   head.append(element('p', 'meta', extras));
-  card.append(head, summaryNode(run));
+  card.append(head);
+  if (run.startDate && run.startDate !== isoDate) {
+    card.append(element('p', 'note', `Dieser Zug ist am ${formatIsoDate(run.startDate)} gestartet.`));
+  }
+  card.append(summaryNode(run));
   const list = element('ol', 'stops');
   run.stops.forEach((stop) => list.append(stopNode(stop)));
   card.append(list);

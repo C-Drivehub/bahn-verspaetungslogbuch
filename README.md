@@ -15,7 +15,7 @@ planned and actual arrival/departure times, delays and cancellations.
 1. Read the parquet footer (metadata) once.
 2. Skip row groups whose statistics rule out the train number or the date.
 3. Phase 1: read only the `train_number` column of the remaining row groups.
-4. Phase 2: for matches, read ride id + planned times and keep rides on the chosen date.
+4. Phase 2: for matches, read stop id + planned times; a run is trip id + start date (from the stop id), keep runs on the chosen date.
 5. Phase 3: read all displayed columns for those stops, group by ride, compute delays.
 
 ## Development

@@ -45,7 +45,7 @@ LAYERS = {
 
 # Relations that are not visible as code references.
 DATA_MODEL_RELATIONS = [
-    'MONTHLY_FILE_ROW }o--|| RUN : "grouped by train_line_ride_id"',
+    'MONTHLY_FILE_ROW }o--|| RUN : "grouped by trip id + start date (from id)"',
     'RUN ||--|{ STOP : "sorted by train_line_station_num"',
     'MONTHLY_FILE_ROW ||--|| STOP : "one row becomes one stop"',
 ]
@@ -63,7 +63,7 @@ def generate_data_model():
     stop_block = re.search(r"return \{\n\s+station:(.*?)\n\s+\};", query, re.S).group(0)
     stop_fields = sorted(set(re.findall(r"^\s+(\w+)[:,]", stop_block, re.M)) | set(
         f for line in re.findall(r"^\s+([\w, ]+),$", stop_block, re.M) for f in re.findall(r"\w+", line)))
-    run_block = re.search(r"return \{\n\s+rideId,(.*?)\n\s+stops,\n\s+\};", query, re.S).group(0)
+    run_block = re.search(r"return \{\n\s+runKey,(.*?)\n\s+stops,\n\s+\};", query, re.S).group(0)
     run_fields = re.findall(r"^\s+(\w+)[:,]", run_block, re.M)
     lines = [header("Data model (generated from code)"), "erDiagram"]
     lines.append("  MONTHLY_FILE_ROW {")

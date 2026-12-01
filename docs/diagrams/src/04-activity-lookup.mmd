@@ -12,9 +12,9 @@ flowchart TB
     b3["prune row groups by statistics (train number, planned times)"]
     b4["phase 1: read train_number column of candidate groups"]
     b5{"matches?"}:::decision
-    b6["phase 2: read ride id + planned times of matches, keep rides on date"]
+    b6["phase 2: read stop id + planned times of matches, keep runs starting or stopping on date"]
     b7["phase 3: read all columns of those stops"]
-    b8["group by ride, sort by stop index, compute delays"]
+    b8["group by trip id + start date, sort by stop index, compute delays"]
     b9["show empty state"]
     b10["render run cards"]
   end

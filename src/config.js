@@ -30,11 +30,20 @@ export const COLUMN = Object.freeze({
   arrivalChanged: 'arrival_change_time',
   departurePlanned: 'departure_planned_time',
   departureChanged: 'departure_change_time',
+  stopId: 'id',
 });
+
+/**
+ * Stop id format (DB IRIS): <trip id>-<trip start YYMMDDhhmm>-<stop index>.
+ * train_line_ride_id is only the trip id, which repeats on every day the train runs,
+ * so a single run is identified by trip id + start date taken from the stop id.
+ */
+export const STOP_ID_PATTERN = /^(.*)-(\d{2})(\d{2})(\d{2})\d{4}-\d+$/;
+export const STOP_ID_CENTURY = '20';
 
 /** Phase 2: columns needed to decide which rides run on the chosen date. */
 export const RIDE_SELECTION_COLUMNS = [
-  COLUMN.rideId, COLUMN.trainType, COLUMN.arrivalPlanned, COLUMN.departurePlanned,
+  COLUMN.stopId, COLUMN.rideId, COLUMN.arrivalPlanned, COLUMN.departurePlanned,
 ];
 
 /** Phase 3: columns shown in the train run. */

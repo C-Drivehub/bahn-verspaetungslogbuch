@@ -6,6 +6,7 @@ import { parquetReadObjects, parquetSchema } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import {
   COLUMN, DETAIL_COLUMNS, MS_PER_MINUTE, RIDE_SELECTION_COLUMNS, ROW_RANGE_MERGE_GAP,
+  STOP_ID_CENTURY, STOP_ID_PATTERN,
 } from './config.js';
 import { toWallClock } from './wallClock.js';
 
@@ -17,6 +18,18 @@ export function parseTrainInput(input) {
   const match = /^\s*([A-Za-zÄÖÜäöü]*)\s*0*(\d+)\s*$/.exec(input ?? '');
   if (!match) return null;
   return { trainType: match[1].toUpperCase() || null, trainNumber: match[2] };
+}
+
+/**
+ * Identifies one run (one train on one day): trip id + start date from the stop id.
+ * Falls back to train_line_ride_id if the stop id has an unexpected format.
+ */
+export function runIdentity(row) {
+  const match = STOP_ID_PATTERN.exec(String(row[COLUMN.stopId] ?? ''));
+  if (!match) return { runKey: String(row[COLUMN.rideId]), startDate: null };
+  const [, tripId, year, month, day] = match;
+  const startDate = `${STOP_ID_CENTURY}${year}-${month}-${day}`;
+  return { runKey: `${tripId}@${startDate}`, startDate };
 }
 
 const normaliseNumber = (value) => String(value ?? '').replace(/^0+(?=\d)/, '');
@@ -131,18 +144,19 @@ export async function findTrainRuns({ file, metadata }, { trainNumber, isoDate }
   const scanInfo = { groupsTotal: metadata.row_groups.length, groupsScanned: candidates.length, matches: matchingIndices.length };
   if (!matchingIndices.length) return { runs: [], scanInfo };
 
-  // Phase 2: keep rides that touch the chosen date
+  // Phase 2: keep runs that start on the chosen date or stop on it (e.g. night trains)
   onPhase(`Prüfe Datum für ${matchingIndices.length} Treffer …`);
   const selectionRows = await readRows(file, metadata, RIDE_SELECTION_COLUMNS, matchingIndices);
-  const ridesOnDate = new Set();
+  const runsOnDate = new Set();
   for (const row of selectionRows.values()) {
-    const dates = plannedColumns
+    const { runKey, startDate } = runIdentity(row);
+    const stopDates = plannedColumns
       .map((name) => toWallClock(row[name], utcAdjusted[name])?.date)
       .filter(Boolean);
-    if (dates.includes(isoDate)) ridesOnDate.add(String(row[COLUMN.rideId]));
+    if (startDate === isoDate || stopDates.includes(isoDate)) runsOnDate.add(runKey);
   }
   const runIndices = [...selectionRows.entries()]
-    .filter(([, row]) => ridesOnDate.has(String(row[COLUMN.rideId])))
+    .filter(([, row]) => runsOnDate.has(runIdentity(row).runKey))
     .map(([index]) => index);
   if (!runIndices.length) return { runs: [], scanInfo };
 
@@ -158,13 +172,13 @@ function delayMinutes(planned, changed) {
 
 /** Groups stop rows into runs and computes per-stop delays. */
 export function buildRuns(rows, utcAdjusted) {
-  const byRide = new Map();
+  const byRun = new Map();
   for (const row of rows) {
-    const rideId = String(row[COLUMN.rideId]);
-    if (!byRide.has(rideId)) byRide.set(rideId, []);
-    byRide.get(rideId).push(row);
+    const { runKey, startDate } = runIdentity(row);
+    if (!byRun.has(runKey)) byRun.set(runKey, { startDate, rows: [] });
+    byRun.get(runKey).rows.push(row);
   }
-  return [...byRide.entries()].map(([rideId, rideRows]) => {
+  return [...byRun.entries()].map(([runKey, { startDate, rows: rideRows }]) => {
     const stops = rideRows
       .sort((a, b) => Number(a[COLUMN.stopIndex]) - Number(b[COLUMN.stopIndex]))
       .map((row) => {
@@ -185,7 +199,8 @@ export function buildRuns(rows, utcAdjusted) {
       });
     const first = rideRows[0];
     return {
-      rideId,
+      runKey,
+      startDate,
       trainType: first[COLUMN.trainType] ?? '',
       trainNumber: normaliseNumber(first[COLUMN.trainNumber]),
       lineNumber: first[COLUMN.lineNumber] ?? null,
