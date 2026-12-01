@@ -1,0 +1,20 @@
+---
+title: "Containers and deployment"
+---
+flowchart TB
+  subgraph device["Phone / desktop browser"]
+    page["index.html<br/>single file: UI + bundled JS<br/>(hyparquet, Manrope embedded)"]:::system
+  end
+  subgraph github["GitHub: C-Drivehub/bahn-verspaetungslogbuch"]
+    repo["Repository<br/>src/, tools/, docs/"]
+    action["GitHub Actions<br/>build + Pages deploy"]
+  end
+  subgraph hf["Hugging Face (CDN)"]
+    api["Tree API<br/>file sizes (JSON)"]
+    parquet[("monthly_processed_data/<br/>data-2026-10.parquet ~369 MB")]:::store
+  end
+  repo --> action -- "dist/index.html" --> page
+  page -- "GET listing" --> api
+  page -- "Range: bytes=..." --> parquet
+  classDef system fill:#f28a3c,color:#fff,stroke:#c46a24
+  classDef store fill:#2f9a68,color:#fff,stroke:#1d6b47

@@ -1,0 +1,22 @@
+---
+title: "Sequence: reading only the needed bytes"
+---
+sequenceDiagram
+  actor User
+  participant Main as main.js
+  participant Query as trainRunQuery.js
+  participant Source as parquetSource.js
+  participant HF as Hugging Face
+  User->>Main: submit train number + date
+  Main->>Source: openMonthFile("2026-10") (first query only)
+  Source->>HF: GET tree API (file size)
+  Source->>HF: Range: last bytes (footer / metadata)
+  Main->>Query: findTrainRuns(file, number, date)
+  loop candidate row groups
+    Query->>HF: Range: train_number column chunk
+  end
+  Query->>HF: Range: ride id + planned times (matching rows)
+  Query->>HF: Range: all columns (stops of chosen rides)
+  Query-->>Main: runs
+  Main-->>User: train run card + MB loaded
+  Note over Source,HF: repeated ranges are served from cachedAsyncBuffer

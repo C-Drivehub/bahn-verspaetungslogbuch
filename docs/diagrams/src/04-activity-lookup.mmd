@@ -1,0 +1,31 @@
+---
+title: "Workflow: look up a train run"
+---
+flowchart TB
+  subgraph U["User"]
+    a1["enter train number + date"] --> a2["tap 'Zuglauf anzeigen'"]
+    a9["read run, delays, cancellations"]
+  end
+  subgraph A["Viewer"]
+    b1{"input valid and date in 10/2026?"}:::decision
+    b2["open month file (once): size via API, read footer metadata"]
+    b3["prune row groups by statistics (train number, planned times)"]
+    b4["phase 1: read train_number column of candidate groups"]
+    b5{"matches?"}:::decision
+    b6["phase 2: read ride id + planned times of matches, keep rides on date"]
+    b7["phase 3: read all columns of those stops"]
+    b8["group by ride, sort by stop index, compute delays"]
+    b9["show empty state"]
+    b10["render run cards"]
+  end
+  subgraph S["Hugging Face"]
+    c1[("parquet byte ranges")]:::store
+  end
+  a2 --> b1
+  b1 -- no --> warn["warning in status line"]:::decision
+  b1 -- yes --> b2 --> b3 --> b4 --> b5
+  b5 -- no --> b9
+  b5 -- yes --> b6 --> b7 --> b8 --> b10 --> a9
+  b2 & b4 & b6 & b7 -.-> c1
+  classDef decision fill:#fff0e3,stroke:#f28a3c
+  classDef store fill:#2f9a68,color:#fff,stroke:#1d6b47

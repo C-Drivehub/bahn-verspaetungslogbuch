@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zuglauf-Viewer</title>
+<style>
+/*FONT_CSS*/
+:root {
+  --font: "Manrope", "Segoe UI", system-ui, sans-serif;
+  --bg: #f4faf6; --surface: #ffffff; --ink: #1b2e24; --ink-soft: #5b7166; --line: #d5e5da;
+  --primary: #2f9a68; --primary-ink: #ffffff; --accent: #f28a3c; --accent-bg: #fff0e3;
+  --private: #8a968f; --private-bg: #f0f4f1; --focus: #f28a3c; --critical: #c8432b;
+  --field-bg: #ffffff; --field-border: #9cc4ad; --field-border-hover: #2f9a68; --field-placeholder: #7d8f85;
+  --focus-ring: #fde3cf; --radius-panel: 14px; --radius-row: 10px; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1f3329; --surface: #2a4235; --ink: #f2f8f4; --ink-soft: #b8cfc1; --line: #3f5c4b;
+    --primary: #7fd3a6; --primary-ink: #13301f; --accent: #ffb07a; --accent-bg: #4a3424;
+    --private: #8ea598; --private-bg: #243a2e; --focus: #ffb07a; --critical: #ff8a73;
+    --field-bg: #14241b; --field-border: #5f8a72; --field-border-hover: #7fd3a6; --field-placeholder: #9db3a6; --focus-ring: #5a3a22;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1f3329; --surface: #2a4235; --ink: #f2f8f4; --ink-soft: #b8cfc1; --line: #3f5c4b;
+  --primary: #7fd3a6; --primary-ink: #13301f; --accent: #ffb07a; --accent-bg: #4a3424;
+  --private: #8ea598; --private-bg: #243a2e; --focus: #ffb07a; --critical: #ff8a73;
+  --field-bg: #14241b; --field-border: #5f8a72; --field-border-hover: #7fd3a6; --field-placeholder: #9db3a6; --focus-ring: #5a3a22;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font); overflow-x: clip; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 64px; }
+
+.shield { background: var(--primary); color: var(--primary-ink); border-radius: var(--radius-panel);
+  border-bottom: 6px solid var(--accent); padding: 18px 20px; }
+.shield h1 { margin: 0; font-size: 20px; font-weight: 700; }
+.shield p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
+
+form { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 12px; align-items: end;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 16px; margin-top: 16px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; }
+input[type="text"], input[type="date"] { border: 2px solid var(--field-border); background: var(--field-bg); color: var(--ink);
+  border-radius: var(--radius-row); padding: 9px 12px; font-size: 16px; font-weight: 500; min-height: 44px;
+  transition: border-color .15s, box-shadow .15s; }
+input:hover { border-color: var(--field-border-hover); }
+input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 4px var(--focus-ring); }
+::placeholder { color: var(--field-placeholder); opacity: 1; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-row); padding: 8px 14px;
+  font-weight: 500; min-height: 44px; cursor: pointer; }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 700; }
+.btn:disabled { opacity: .5; cursor: progress; }
+
+.status { font-size: 14px; color: var(--ink-soft); margin: 10px 2px 0; font-variant-numeric: tabular-nums; }
+.status.warn { color: var(--accent); font-weight: 600; }
+
+.run { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--primary);
+  border-radius: var(--radius-row); padding: 16px; margin-top: 16px; }
+.run-head h2 { margin: 0; font-size: 22px; font-weight: 800; }
+.route { margin: 2px 0 0; font-weight: 600; }
+.meta { margin: 0; font-size: 13px; color: var(--ink-soft); }
+.summary { margin: 12px 0; }
+.kpi { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; padding: 10px 12px;
+  background: var(--private-bg); border-radius: var(--radius-row); }
+.kpi-label { font-size: 13px; color: var(--ink-soft); width: 100%; }
+.kpi-value { font-size: clamp(28px, 7vw, 40px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.note, .hint { margin: 8px 0 0; padding: 8px 12px; background: var(--accent-bg); border-left: 4px solid var(--accent);
+  border-radius: 6px; font-size: 14px; }
+
+.stops { list-style: none; margin: 0; padding: 0; position: relative; }
+.stop { position: relative; padding: 8px 0 8px 22px; border-top: 1px solid var(--line); }
+.stop::before { content: ""; position: absolute; left: 4px; top: 14px; width: 9px; height: 9px; border-radius: 50%;
+  border: 2px solid var(--primary); background: var(--surface); }
+.stop.canceled .station { text-decoration: line-through; color: var(--private); }
+.station { font-weight: 700; }
+.time-line { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.time-label { width: 22px; font-size: 13px; color: var(--ink-soft); }
+.planned { white-space: nowrap; }
+.struck { text-decoration: line-through; color: var(--private); }
+.actual { font-weight: 700; white-space: nowrap; }
+.delay { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.delay.ok { background: var(--primary); color: var(--primary-ink); }
+.delay.late { background: var(--accent-bg); color: var(--ink); border: 1px solid var(--accent); }
+.delay.critical { background: var(--critical); color: #fff; }
+.delay.none, .no-report { font-size: 12px; color: var(--ink-soft); }
+.tag { font-size: 12px; border-radius: 6px; padding: 1px 6px; border: 1px solid; white-space: nowrap; }
+.tag.critical { color: var(--critical); }
+.empty { border: 2px dashed var(--line); border-radius: var(--radius-row); padding: 18px; text-align: center;
+  color: var(--ink-soft); margin-top: 16px; }
+footer { margin-top: 28px; font-size: 13px; color: var(--ink-soft); }
+footer a { color: inherit; }
+@media (max-width: 720px) {
+  form { grid-template-columns: minmax(0, 1fr); }
+  .btn.primary { width: 100%; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="shield">
+    <h1>Zuglauf-Viewer</h1>
+    <p>Soll- und Ist-Zeiten der DB · Oktober 2026</p>
+  </header>
+  <form id="query-form" novalidate>
+    <label class="field">Zugnummer
+      <input id="train-input" type="text" inputmode="text" autocomplete="off" placeholder="z. B. ICE 1507" required>
+    </label>
+    <label class="field">Datum
+      <input id="date-input" type="date" min="2026-10-01" max="2026-10-31" value="2026-10-01" required>
+    </label>
+    <button id="submit-button" class="btn primary" type="submit">Zuglauf anzeigen</button>
+  </form>
+  <p id="status" class="status" role="status">Wird geladen …</p>
+  <section id="results" aria-live="polite"></section>
+  <footer>
+    Daten: Deutsche Bahn (Timetables API), gesammelt von Piet Brömmel,
+    <a href="https://huggingface.co/datasets/piebro/deutsche-bahn-data">piebro/deutsche-bahn-data</a>, Lizenz CC BY 4.0.
+    Ohne Gewähr – „keine Änderung gemeldet“ heißt: Die DB hat keine abweichende Zeit gemeldet.
+  </footer>
+</main>
+<script type="module">
+/*APP_JS*/
+</script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+---
+title: "Components and data flow"
+---
+flowchart LR
+  in1[/"train input text"/]:::input
+  in2[/"date (YYYY-MM-DD)"/]:::input
+  main["main.js<br/>form handling, status"]:::key
+  parse["parseTrainInput()<br/>in: text → out: type, number"]
+  source["parquetSource.js<br/>in: month → out: file + metadata,<br/>byte counter"]
+  query["trainRunQuery.js<br/>findTrainRuns()<br/>in: file, number, date → out: runs"]:::key
+  wall["wallClock.js<br/>in: timestamp → out: Berlin wall clock"]
+  view["view.js<br/>in: run → out: DOM card"]
+  cfg["config.js<br/>constants, column names"]
+  hf[("Hugging Face parquet")]:::store
+  out[\"train run card + status line"\]:::output
+  in1 --> main --> parse --> query
+  in2 --> main
+  main --> source -- "range requests" --> hf
+  source -- "file, metadata" --> query
+  query --> wall
+  query -- "runs" --> main --> view --> out
+  cfg -.-> main & source & query & view
+  classDef input fill:#eef6f1,stroke:#2f9a68
+  classDef output fill:#fff0e3,stroke:#f28a3c
+  classDef key fill:#f28a3c,color:#fff,stroke:#c46a24
+  classDef store fill:#2f9a68,color:#fff,stroke:#1d6b47

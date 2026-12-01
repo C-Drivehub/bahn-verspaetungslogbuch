@@ -1,0 +1,4 @@
+node_modules/
+dist/
+test/*.parquet
+__pycache__/

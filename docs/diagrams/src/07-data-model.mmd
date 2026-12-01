@@ -1,0 +1,45 @@
+---
+title: "Data model (generated from code)"
+---
+
+erDiagram
+  MONTHLY_FILE_ROW {
+    field station_name
+    field eva
+    field train_number
+    field line_number
+    field final_destination_station
+    field delay_in_min
+    field arrival_is_canceled
+    field departure_is_canceled
+    field train_type
+    field train_line_ride_id
+    field train_line_station_num
+    field arrival_planned_time
+    field arrival_change_time
+    field departure_planned_time
+    field departure_change_time
+  }
+  RUN {
+    field rideId
+    field trainType
+    field trainNumber
+    field lineNumber
+    field finalDestination
+  }
+  STOP {
+    field arrivalCanceled
+    field arrivalChanged
+    field arrivalDelay
+    field arrivalPlanned
+    field departureCanceled
+    field departureChanged
+    field departureDelay
+    field departurePlanned
+    field eva
+    field reportedDelay
+    field station
+  }
+  MONTHLY_FILE_ROW }o--|| RUN : "grouped by train_line_ride_id"
+  RUN ||--|{ STOP : "sorted by train_line_station_num"
+  MONTHLY_FILE_ROW ||--|| STOP : "one row becomes one stop"
