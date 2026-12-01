@@ -42,6 +42,8 @@ jobs:
         run: python3 tools/build_day_files.py --months $DATA_MONTHS --out data-cache
       - run: npm ci
       - run: node tools/build.mjs --no-diagrams
+      - name: Smoke test with real data (log only)
+        run: node tools/smoke_test.mjs data-cache 701 || true
       - name: Add day files to the site
         run: |
           cp -r data-cache dist/data
