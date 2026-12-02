@@ -94,7 +94,7 @@ function continuationSection(net, result, onChoose) {
 }
 
 /** Card for one planned journey including the reality check. Re-renders itself when a continuation is chosen. */
-export function journeyCard(net, check, { onClaim = null } = {}) {
+export function journeyCard(net, check, { onClaim = null, onSave = null } = {}) {
   const card = element('article', 'journey');
   const render = (result) => {
     card.replaceChildren();
@@ -128,12 +128,20 @@ export function journeyCard(net, check, { onClaim = null } = {}) {
       details.open = true;
     }
     card.append(details);
+    const actions = element('div', 'log-actions');
+    if (onSave) {
+      const saveButton = element('button', 'btn primary', 'Im Logbuch merken');
+      saveButton.type = 'button';
+      saveButton.addEventListener('click', () => { saveButton.textContent = onSave(result); });
+      actions.append(saveButton);
+    }
     if (onClaim) {
       const claimButton = element('button', 'btn claim-button', 'Antrag vorbereiten');
       claimButton.type = 'button';
       claimButton.addEventListener('click', () => onClaim(result));
-      card.append(claimButton);
+      actions.append(claimButton);
     }
+    if (actions.childElementCount) card.append(actions);
   };
   render(check);
   return card;

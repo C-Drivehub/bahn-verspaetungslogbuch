@@ -6,7 +6,9 @@ import { findTrainRuns, parseTrainInput } from './trainRunQuery.js';
 import { loadNetwork } from './network.js';
 import { searchConnections } from './connectionSearch.js';
 import { loadSettings, normaliseSettings, saveSettings } from './settings.js';
-import { PROFILE_FIELDS, claimRows, loadProfile, profileWarnings, rowsAsText, saveProfile } from './claim.js';
+import { PROFILE_FIELDS, claimRows, loadProfile, personalRows, profileWarnings, rowsAsText, saveProfile } from './claim.js';
+import { addEntry, entryFromCheck, exportLogbook, importLogbook, loadLogbook, removeEntry, saveLogbook, updateEntry } from './logbook.js';
+import { renderLogbook } from './logbookView.js';
 import { suggestStations } from './stationSearch.js';
 import { emptyState, runCard } from './view.js';
 import { journeyCard } from './journeyView.js';
@@ -16,7 +18,7 @@ const MS_PER_SECOND = 1000;
 const ENTER_KEY = 'Enter';
 const SERVICE_WORKER_URL = 'sw.js';
 const SUGGESTION_HIDE_DELAY_MS = 150;
-const TABS = ['connection', 'train'];
+const TABS = ['connection', 'train', 'logbook'];
 
 const decimal = new Intl.NumberFormat('de-DE', { minimumFractionDigits: DECIMALS, maximumFractionDigits: DECIMALS });
 const $ = (id) => document.getElementById(id);
@@ -196,7 +198,12 @@ async function runConnectionSearch() {
     if (!checks.length) {
       results.append(emptyState('Keine Verbindung gefunden. Andere Uhrzeit, größeres Suchfenster oder größere Bahnhöfe versuchen.'));
     }
-    for (const check of checks) results.append(journeyCard(net, check, { onClaim: (current) => openClaim(net, current, isoDate) }));
+    for (const check of checks) {
+      results.append(journeyCard(net, check, {
+        onClaim: (current) => openClaim(claimRows(net, current, { isoDate, profile: loadProfile() })),
+        onSave: (current) => saveToLogbook(net, current, isoDate),
+      }));
+    }
     connectionStatus.phase(`${checks.length} Verbindung${checks.length === 1 ? '' : 'en'} in ${secondsSince(startedAt)} s · `
       + `${net.tiles.length} Kacheln`);
   } catch (error) {
@@ -260,9 +267,8 @@ async function copyText(text, button) {
   }
 }
 let claimText = '';
-function openClaim(net, check, isoDate) {
+function openClaim(rows) {
   const profile = loadProfile();
-  const rows = claimRows(net, check, { isoDate, profile });
   claimText = rowsAsText(rows);
   const missing = PROFILE_FIELDS.some((field) => !profile[field]);
   $('claim-warnings').textContent = [
@@ -289,6 +295,60 @@ function openClaim(net, check, isoDate) {
 }
 $('claim-copy-all').addEventListener('click', (event) => copyText(claimText, event.currentTarget));
 $('claim-close').addEventListener('click', () => $('claim-dialog').close());
+
+// ---------- logbook ----------
+const todayIso = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD in local time
+function persistLogbook(entries) {
+  try {
+    saveLogbook(entries);
+    return true;
+  } catch (error) {
+    $('logbook-status').textContent = `Speichern fehlgeschlagen: ${error.message}`;
+    $('logbook-status').classList.add('warn');
+    return false;
+  }
+}
+function refreshLogbook() {
+  renderLogbook($('logbook-list'), loadLogbook(), todayIso(), {
+    onStatus: (id, status) => { persistLogbook(updateEntry(loadLogbook(), id, { status, statusChangedAt: new Date().toISOString() })); refreshLogbook(); },
+    onNote: (id, note) => persistLogbook(updateEntry(loadLogbook(), id, { note })),
+    onDelete: (id) => { persistLogbook(removeEntry(loadLogbook(), id)); refreshLogbook(); },
+    onClaim: (entry) => openClaim([...entry.rows, ...personalRows(loadProfile())]),
+  });
+}
+function saveToLogbook(net, check, isoDate) {
+  const { entries, added } = addEntry(loadLogbook(), entryFromCheck(net, check, isoDate));
+  if (!added) return 'Schon im Logbuch ✓';
+  if (!persistLogbook(entries)) return 'Speichern fehlgeschlagen';
+  refreshLogbook();
+  return 'Im Logbuch gemerkt ✓';
+}
+$('tab-btn-logbook').addEventListener('click', refreshLogbook);
+$('logbook-export').addEventListener('click', () => {
+  const blob = new Blob([exportLogbook(loadLogbook())], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `verspaetungslogbuch-${todayIso()}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), COPY_FEEDBACK_MS);
+  $('logbook-status').textContent = 'Export erstellt.';
+});
+$('logbook-import').addEventListener('change', async (event) => {
+  const [file] = event.target.files;
+  if (!file) return;
+  try {
+    const { entries, added } = importLogbook(loadLogbook(), await file.text());
+    if (persistLogbook(entries)) $('logbook-status').textContent = `Import: ${added} neue Einträge.`;
+    refreshLogbook();
+  } catch (error) {
+    $('logbook-status').textContent = `Import fehlgeschlagen: ${error.message}`;
+    $('logbook-status').classList.add('warn');
+  }
+  event.target.value = '';
+});
+refreshLogbook();
 
 // ---------- global ----------
 window.addEventListener('unhandledrejection', (event) => {

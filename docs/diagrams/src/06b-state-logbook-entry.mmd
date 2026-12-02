@@ -1,0 +1,13 @@
+---
+title: "State: logbook entry"
+---
+stateDiagram-v2
+  [*] --> Open: "Im Logbuch merken" (snapshot of the checked journey)
+  Open --> Submitted: claim sent (status "eingereicht")
+  Submitted --> Refunded: money received ("erstattet")
+  Submitted --> Rejected: claim refused ("abgelehnt")
+  Open --> Open: deadline shown (3 months after travel, warning 14 days before)
+  Open --> [*]: deleted
+  Submitted --> Open: status reset
+  Refunded --> [*]
+  Rejected --> [*]

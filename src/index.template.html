@@ -55,7 +55,30 @@ dialog.settings h3 { margin: 16px 0 8px; font-size: 15px; }
 input[type="number"] { border: 2px solid var(--field-border); background: var(--field-bg); color: var(--ink);
   border-radius: var(--radius-row); padding: 9px 12px; font-size: 16px; font-weight: 500; min-height: 44px; }
 .settings-grid .wide { grid-column: 1 / -1; }
-.claim-button { margin-top: 12px; width: 100%; font-weight: 700; border-color: var(--accent); }
+.claim-button { font-weight: 700; border-color: var(--accent); }
+.log-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 12px; }
+.log-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.file-button { display: inline-flex; align-items: center; cursor: pointer; }
+.log-summary { margin: 12px 2px 0; font-weight: 600; }
+.log-entry { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent);
+  border-radius: var(--radius-row); padding: 14px 16px; margin-top: 14px; }
+.log-entry[data-status="submitted"] { border-left-color: var(--primary); }
+.log-entry[data-status="refunded"] { border-left-color: var(--primary); opacity: .85; }
+.log-entry[data-status="rejected"] { border-left-color: var(--private); opacity: .75; }
+.log-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.log-head h2 { margin: 0; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.log-entry .field { margin-top: 10px; }
+.log-entry input[type="text"] { border: 2px solid var(--field-border); background: var(--field-bg); color: var(--ink);
+  border-radius: var(--radius-row); padding: 9px 12px; font-size: 16px; font-weight: 500; min-height: 44px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tag.warn { color: var(--ink); border-color: var(--accent); background: var(--accent-bg); }
+.tag.info { color: var(--ink-soft); border-color: var(--line); }
+.segments { display: flex; margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-row); overflow: hidden; }
+.segment { flex: 1; border: 0; border-left: 1px solid var(--line); background: var(--surface); padding: 8px 4px;
+  min-height: 40px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.segment:first-child { border-left: 0; }
+.segment.active { background: var(--ink); color: var(--bg); }
+.btn.danger { border-color: var(--critical); color: var(--critical); font-weight: 700; }
 .claim-rows { margin: 12px 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; }
 .claim-rows dt { grid-column: 1 / -1; font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
 .claim-rows dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
@@ -218,6 +241,7 @@ footer a { color: inherit; }
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-btn-connection" data-tab="connection" aria-selected="true">Verbindung</button>
     <button class="tab" role="tab" id="tab-btn-train" data-tab="train" aria-selected="false">Zuglauf</button>
+    <button class="tab" role="tab" id="tab-btn-logbook" data-tab="logbook" aria-selected="false">Logbuch</button>
   </nav>
 
   <section class="tab-panel" id="panel-connection" role="tabpanel">
@@ -244,6 +268,15 @@ footer a { color: inherit; }
     </div>
     <p id="connection-status" class="status" role="status">Wird geladen …</p>
     <section id="connection-results" aria-live="polite"></section>
+  </section>
+
+  <section class="tab-panel" id="panel-logbook" role="tabpanel" hidden>
+    <div class="log-toolbar">
+      <button id="logbook-export" class="btn" type="button">Exportieren</button>
+      <label class="btn file-button">Importieren<input id="logbook-import" type="file" accept="application/json,.json" hidden></label>
+    </div>
+    <p id="logbook-status" class="status" role="status"></p>
+    <section id="logbook-list"></section>
   </section>
 
   <section class="tab-panel" id="panel-train" role="tabpanel" hidden>

@@ -30,6 +30,9 @@ flowchart LR
     claim["claim.js<br/>in: checked journey + profile (localStorage) → out: rows for the copy aid; IBAN check"]
     router --> rc --> views
     views -- "Antrag vorbereiten" --> claim
+    logbook["logbook.js + logbookView.js<br/>in: checked journey → out: snapshot entry (localStorage), status, deadline, export/import"]:::key
+    views -- "Im Logbuch merken" --> logbook
+    logbook -- "journey rows + profile" --> claim
     settings -. "profile fields in the same dialog" .- claim
     trq --> views
   end

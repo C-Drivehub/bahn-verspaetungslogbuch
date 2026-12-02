@@ -7,6 +7,7 @@ flowchart TB
     main["main"]
     view["view"]
     journeyView["journeyView"]
+    logbookView["logbookView"]
   end
   subgraph L1["domain"]
     connectionSearch["connectionSearch"]
@@ -16,6 +17,7 @@ flowchart TB
     stationSearch["stationSearch"]
     settings["settings"]
     claim["claim"]
+    logbook["logbook"]
     clock["clock"]
   end
   subgraph L2["data access"]
@@ -35,13 +37,20 @@ flowchart TB
   journeyView -- "1" --> clock
   journeyView -- "2" --> realityCheck
   journeyView -- "4" --> view
+  logbook -- "1" --> claim
+  logbook -- "1" --> clock
+  logbookView -- "1" --> clock
+  logbookView -- "8" --> logbook
+  logbookView -- "2" --> view
   main -- "2" --> clock
   main -- "1" --> dataStore
   main -- "2" --> trainRunQuery
   main -- "1" --> network
   main -- "1" --> connectionSearch
   main -- "3" --> settings
-  main -- "6" --> claim
+  main -- "7" --> claim
+  main -- "8" --> logbook
+  main -- "1" --> logbookView
   main -- "1" --> stationSearch
   main -- "2" --> view
   main -- "1" --> journeyView

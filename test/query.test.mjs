@@ -13,6 +13,7 @@ import { corridorTiles, loadNetwork } from '../src/network.js';
 import { MODE_PLAN, searchJourneys, withinFastest } from '../src/router.js';
 import { searchConnections } from '../src/connectionSearch.js';
 import { claimRows, formatIban, isValidBahncard, isValidIban } from '../src/claim.js';
+import { addEntry, daysLeft, deadlineOf, entryFromCheck, exportLogbook, importLogbook, isClaimable, summary } from '../src/logbook.js';
 import { DEFAULT_SETTINGS, normaliseSettings, planTransferFn } from '../src/settings.js';
 import { BREAK_REASON, checkJourney } from '../src/realityCheck.js';
 import { suggestStations } from '../src/stationSearch.js';
@@ -167,4 +168,27 @@ test('claim copy aid: IBAN check and rows', async () => {
   assert.equal(rows['Kontoinhaber'], 'Max Muster');
   assert.match(rows['Ereignis'], /Anschluss in Leipzig Hbf verpasst/);
   assert.ok(Number.parseInt(rows['Verspätung am Ziel'], 10) >= 60);
+});
+
+test('logbook: snapshot, duplicates, deadline, export/import', async () => {
+  const origin = await groupByName('Chemnitz Hbf');
+  const destination = await groupByName('München Hbf');
+  const net = await loadNetwork(store, { isoDate: '2026-10-14', minuteOfDay: 660, origin, destination });
+  const [check] = searchConnections(net, { origin, destination, minuteOfDay: 660, settings: normaliseSettings() });
+  const entry = entryFromCheck(net, check, '2026-10-14');
+  assert.equal(entry.from, 'Chemnitz Hbf');
+  assert.equal(entry.plannedDeparture, '11:02');
+  assert.ok(isClaimable(entry));
+  assert.ok(!entry.rows.some((row) => row.label === 'IBAN'), 'no personal data in the snapshot');
+  let { entries, added } = addEntry([], entry);
+  assert.equal(added, true);
+  ({ entries, added } = addEntry(entries, entryFromCheck(net, check, '2026-10-14')));
+  assert.equal(added, false);
+  assert.equal(deadlineOf('2026-10-14'), '2027-01-14');
+  assert.equal(deadlineOf('2026-11-30'), '2027-02-28');
+  assert.equal(daysLeft('2026-10-14', '2027-01-04'), 10);
+  assert.deepEqual(summary(entries, '2027-01-04'), { total: 1, open: 1, claimable: 1, urgent: 1 });
+  const imported = importLogbook([], exportLogbook(entries));
+  assert.equal(imported.added, 1);
+  assert.throws(() => importLogbook([], '{"format":"other"}'));
 });

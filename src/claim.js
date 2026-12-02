@@ -68,10 +68,8 @@ function eventText(net, check) {
   }[breakPoint.reason] ?? 'Störung';
 }
 
-/**
- * @returns rows [{label, value}] in the order of the DB form: journey first, then personal data.
- */
-export function claimRows(net, check, { isoDate, profile }) {
+/** Journey part of the claim (no personal data) – also stored as snapshot in the logbook. */
+export function journeyRows(net, check, isoDate) {
   const { journey } = check;
   const firstLeg = journey.legs[0];
   const lastLeg = journey.legs.at(-1);
@@ -87,6 +85,13 @@ export function claimRows(net, check, { isoDate, profile }) {
     ['Geplante Züge', journey.legs.map((leg) => trainLabel(net, leg)).join(', ')],
     ['Tatsächlich gefahren (Weiterfahrt)', takenOnward.map((leg) => trainLabel(net, leg)).join(', ') || '–'],
     ['Ereignis', eventText(net, check)],
+  ];
+  return rows.map(([label, value]) => ({ label, value: value ?? '' }));
+}
+
+/** Personal part of the claim, taken from the profile at the moment of copying. */
+export function personalRows(profile) {
+  const rows = [
     ['Fahrkarte', 'BahnCard 100'],
     ['BahnCard-Nummer', compactBahncard(profile.bahncardNumber)],
     ['Vorname', profile.firstName],
@@ -96,6 +101,11 @@ export function claimRows(net, check, { isoDate, profile }) {
     ['Kontoinhaber', [profile.firstName, profile.lastName].filter(Boolean).join(' ')],
   ];
   return rows.map(([label, value]) => ({ label, value: value ?? '' }));
+}
+
+/** @returns rows [{label, value}] in the order of the DB form: journey first, then personal data. */
+export function claimRows(net, check, { isoDate, profile }) {
+  return [...journeyRows(net, check, isoDate), ...personalRows(profile)];
 }
 
 export const rowsAsText = (rows) => rows.map((row) => `${row.label}: ${row.value}`).join('\n');
