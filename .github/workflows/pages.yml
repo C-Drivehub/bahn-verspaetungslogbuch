@@ -45,7 +45,9 @@ jobs:
           key: data-cache-${{ github.run_id }}
       - run: node tools/build.mjs --no-diagrams
       - name: Smoke test with real data (log only)
-        run: node tools/smoke_test.mjs dist/data || true
+        run: |
+          node tools/smoke_test.mjs dist/data || true
+          node tools/coverage_check.mjs dist/data || true
       - run: du -sh dist dist/data dist/data/trains dist/data/net
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
