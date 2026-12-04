@@ -1,0 +1,21 @@
+name: probe-coverage
+on:
+  push:
+    branches: [probe-coverage]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm ci
+      - name: Download published long-distance files
+        run: |
+          BASE=https://c-drivehub.github.io/bahn-verspaetungslogbuch/data
+          mkdir -p d && curl -sf "$BASE/index.json" -o d/index.json
+          for day in $(node -e "console.log(require('./d/index.json').days.join(' '))"); do
+            mkdir -p d/net/$day && curl -sf "$BASE/net/$day/fv.parquet" -o d/net/$day/fv.parquet || echo "missing $day"
+          done
+      - run: node tools/probe/coverage_window.mjs d
